@@ -20,6 +20,7 @@ Live lessons need an eligible paid ChatGPT plan. Novyte itself is free.
 - Being taught something never counts as knowing it.
 - The scoring weights are our own judgments, not values fitted to students.
 - `npm run simulate` runs 1,000 made-up students. If the AI misreads 16% of bad reasoning, 8 of 408 ideas a student doesn't know get called verified. If it misreads 43%, that rises to 77 of 491, so reading reasoning accurately matters most. This tests the engine, not whether anyone learns more.
+- On 106 made-up student answers, ChatGPT caught bad reasoning behind a right answer 78 times out of 80, and never called good reasoning flawed. Real students will be harder to read. The [full report](eval/grading-report.md) lists every answer and every miss.
 
 ## Development
 
@@ -33,7 +34,7 @@ npm start
 
 Before sending a change, run `npm run typecheck`, `npm test` and `npm run test:app`. The last one drives the real app against a pretend ChatGPT.
 
-`npm run phase0` and `npm run live-lesson` run live checks on your own ChatGPT account and use some of your plan's allowance. They save the login unencrypted in `~/.config/novyte`, readable only by you.
+`npm run phase0`, `npm run live-lesson` and `npm run grade` run live checks on your own ChatGPT account and use some of your plan's allowance. They save the login unencrypted in `~/.config/novyte`, readable only by you.
 
 ## Credits
 

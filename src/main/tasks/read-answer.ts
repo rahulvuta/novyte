@@ -31,6 +31,7 @@ const INSTRUCTIONS = `You read a high school student's answer and judge the answ
 - "reasoning":
   - "sound": the reason is correct and actually supports the answer, even if informal, brief, badly spelled, or different from the key's method.
   - "flawed": the reason is a mistaken idea, or a rule that would fail in other cases, even if the answer is right.
+    A slip is not a mistaken idea. If the method and the idea are right and only the arithmetic, a sign or the copying went wrong, the reasoning is "sound", even though the answer is wrong. It is "flawed" if the student states a false rule, leaves out a needed step on purpose, or would make the same mistake every time.
   - "unclear": it could be either, or only restates the answer.
   - "missing": no reason given.
 - "studentWords": the shortest phrase that shows it, at most twelve words, copied character for character. Empty when reasoning is missing.

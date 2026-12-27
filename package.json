@@ -13,6 +13,7 @@
     "typecheck": "tsc",
     "simulate": "node eval/simulate.ts",
     "phase0": "node scripts/phase0.ts",
+    "grade": "node scripts/grade.ts",
     "live-lesson": "node scripts/live-lesson.ts"
   },
   "dependencies": {
