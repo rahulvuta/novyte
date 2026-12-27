@@ -80,7 +80,7 @@ async function student(name: string, kind: 'understands' | 'mistaken' | 'lost' |
     }
     if (step.kind === 'lesson') {
       const taughtBy = store.step(courseId)
-      log.push(`LESSON by ${taughtBy?.kind === 'lesson' ? taughtBy.method : '?'}: ${step.lesson.title}${step.lesson.notesOnly ? ' (fell back to notes)' : ''}`, ...step.notesMistakes.map((m) => `  NOTES WRONG: "${m.says}" -> ${m.correct}`), ...step.lesson.parts.map((p) => `  - ${p.fromNotes ? '[notes] ' : ''}${p.text}`))
+      log.push(`LESSON by ${taughtBy?.kind === 'lesson' ? taughtBy.method : '?'}: ${step.lesson.title}${step.lesson.notesOnly ? ' (fell back to notes)' : ''}`, ...(step.lesson.picture ? [`  PICTURE ${JSON.stringify(step.lesson.picture)}`, `  GUESS ${JSON.stringify(step.lesson.guess)}`] : []), ...step.notesMistakes.map((m) => `  NOTES WRONG: "${m.says}" -> ${m.correct}`), ...step.lesson.parts.map((p) => `  - ${p.fromNotes ? '[notes] ' : ''}${p.text}`))
       taught = true
       s = await timed(lesson.act(courseId, step.id, { type: 'read' }))
     } else if (step.kind === 'stuck') {

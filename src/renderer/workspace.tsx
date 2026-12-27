@@ -4,6 +4,7 @@ import type { Action, Screen } from '../main/lesson.ts'
 import type { Problem } from './main.tsx'
 import { Marked, Maths } from './maths.tsx'
 import { Notice } from './notice.tsx'
+import { Picture } from './picture.tsx'
 
 type Step = NonNullable<Screen['step']>
 type Of<K extends Step['kind']> = Extract<Step, { kind: K }>
@@ -199,6 +200,19 @@ const Yours = ({ text, words, flawed }: { text: string; words: string; flawed?: 
 
 function Lesson({ step, act, busy }: Does & { step: Of<'lesson'> }) {
   const { lesson } = step
+  const { picture, guess } = lesson
+  // With a picture, the explanation waits until the student has guessed and looked.
+  const [seen, setSeen] = useState(!picture)
+  const parts = (some: typeof lesson.parts) => (
+    <div className="parts">
+      {some.map((part) => (
+        <p key={part.id}>
+          <Maths>{part.text}</Maths>
+          {part.fromNotes && !lesson.notesOnly && <small>From your notes</small>}
+        </p>
+      ))}
+    </div>
+  )
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
   return (
@@ -208,14 +222,9 @@ function Lesson({ step, act, busy }: Does & { step: Of<'lesson'> }) {
       </h1>
       <NotesMistakes mistakes={step.notesMistakes} />
       {lesson.notesOnly && <p className="caution">Our own explanation didn’t pass its fact check, so here are your notes instead.</p>}
-      <div className="parts">
-        {lesson.parts.map((part) => (
-          <p key={part.id}>
-            <Maths>{part.text}</Maths>
-            {part.fromNotes && !lesson.notesOnly && <small>From your notes</small>}
-          </p>
-        ))}
-      </div>
+      {parts(picture ? lesson.parts.slice(0, 1) : lesson.parts)}
+      {picture && guess && <Picture picture={picture} guess={guess} seen={seen} onSeen={() => setSeen(true)} />}
+      {picture && seen && parts(lesson.parts.slice(1))}
       {!lesson.notesOnly && (
         <details>
           <summary>What your notes say</summary>
@@ -225,7 +234,7 @@ function Lesson({ step, act, busy }: Does & { step: Of<'lesson'> }) {
         </details>
       )}
       <div className="actions">
-        <button type="button" className="primary" onClick={() => act({ type: 'read' })} disabled={busy}>
+        <button type="button" className={seen ? 'primary' : ''} onClick={() => act({ type: 'read' })} disabled={busy}>
           Try one myself
         </button>
         <button type="button" onClick={() => act({ type: 'anotherWay' })} disabled={busy}>

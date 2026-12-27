@@ -30,7 +30,7 @@ const replies: Record<string, (input: any) => object> = {
     title: 'Integration by parts',
     subject: 'calculus',
     concepts: [
-      { id: 'c1', name: 'Choosing u and dv', goal: 'Choose u and dv so the new integral is simpler.', importance: 5, needs: [], quote: 'Always choose u to be the first factor. The aim is to choose u to be the factor that becomes simpler when you differentiate it.' },
+      { id: 'c1', name: 'Choosing u and dv', goal: 'Choose u and dv so the new integral is simpler.', importance: 5, needs: [], picture: 'graph', quote: 'Always choose u to be the first factor. The aim is to choose u to be the factor that becomes simpler when you differentiate it.' },
     ],
   }),
   questions: ({ write }) => ({
@@ -40,9 +40,22 @@ const replies: Record<string, (input: any) => object> = {
       wrongIdeas: [], hints: ['Which factor gets simpler when you differentiate it?', 'Try $u = x$.'],
     })),
   }),
-  solve: (questions) => ({ answers: questions.map(({ id }: any) => ({ id, working: '', answer: 'x sin x + cos x + C' })) }),
+  solve: (questions) => ({ answers: questions.map(({ id }: any) => ({ id, working: '', answer: id === 'guess' ? 'The rectangle, $uv$' : 'x sin x + cos x + C' })) }),
   fact_check: ({ statements }) => ({ verdicts: statements.map(({ id, quote, text }: any) => ({ id, working: '', verdict: text.startsWith(WRONG) ? 'contradicted' : 'supported', quoteSaysThis: quote ? true : null, correction: 'Choose $u$ to be the factor that becomes simpler when you differentiate it.' })) }),
   reading: () => ({ thinking: '', answerIsRight: true, reasoning: flawed ? 'flawed' : 'sound', studentWords: flawed ? 'it’s written first' : 'x gets simpler', confident: true, followUp: 'What would you pick for $u$ if it were written $\\int \\cos(x)\\,x\\,dx$ instead?' }),
+  picture_lesson: () => ({
+    title: 'Where the minus sign comes from',
+    picture: {
+      xName: '$u$', yName: '$v$', xMin: 0, xMax: 1.6, tangentAt: null, slider: { name: 'Edge of the rectangle, $a$', from: 0.5, to: 1.5 },
+      curves: [{ name: '$v=\\sin u$', formula: 'sin(x)' }],
+      areas: [{ name: '$\\int v\\,du$', top: 'sin(x)', bottom: '0', from: '0', to: 'a' }, { name: '$\\int u\\,dv$', top: 'sin(a)', bottom: 'sin(x)', from: '0', to: 'a' }],
+    },
+    guess: { question: 'As you drag $a$ to the right, what do the two areas always add up to?', choices: ['The rectangle, $uv$', 'The length of the curve', 'Nothing in particular'], answer: 'The rectangle, $uv$', why: 'Together they fill the rectangle exactly.' },
+    parts: [
+      { text: 'The curve $v=\\sin u$ cuts a rectangle into two areas. Its corner sits where you drag $a$.', quote: null },
+      { text: 'Take one area away from the rectangle and the other is left: $\\int u\\,dv = uv - \\int v\\,du$.', quote: null },
+    ],
+  }),
   lesson: () => ({
     title: 'What makes a good $u$',
     parts: [
@@ -173,6 +186,20 @@ test('sign in, start, get killed mid-question, come back, and finish', { timeout
   await button('Try one myself').waitFor()
   await page.getByText('Your notes look wrong here.').waitFor()
   await shot('lesson')
+
+  await button('Teach it another way').click()
+  await page.getByText('Guess first.').waitFor()
+  assert.ok(await page.getByRole('slider').isDisabled(), 'nothing moves before the guess')
+  assert.equal(await page.getByText('Take one area away').count(), 0, 'the explanation waits')
+  await shot('picture')
+  await page.getByText('The length of the curve').click()
+  await button('That’s my guess').click()
+  await page.getByText('Now drag the handle and find out.').waitFor()
+  for (let i = 0; i < 160; i++) await page.keyboard.press('ArrowRight')
+  await page.getByText('That’s not what happens.').waitFor()
+  await page.getByText('Take one area away').waitFor()
+  assert.match(await page.locator('.measured').innerText(), /1\.3\s[^]*0\.733[^]*0\.52/, 'measured at a = 1.3')
+  await shot('picture-moved')
   flawed = false
   await button('Try one myself').click()
   await button('Give me a hint').waitFor()

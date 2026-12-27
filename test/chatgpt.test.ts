@@ -159,4 +159,7 @@ test('a cut-off answer or a limit reached mid-answer is never treated as complet
   await assert.rejects(ai().ask(question), { kind: 'unavailable' })
   fake.stream = [[text('{"ok":true}'), { type: 'response.failed', response: { error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'x' } } }]]
   await assert.rejects(ai().ask(question), { kind: 'limit' })
+  // What the real service sends: a normal 200, then this.
+  fake.stream = [[{ type: 'error', sequence_number: 3, error: { type: 'invalid_request_error', code: 'subscription_sharing_usage_limit_exceeded', message: 'x', param: null } }]]
+  await assert.rejects(ai().ask(question), { kind: 'limit' })
 })

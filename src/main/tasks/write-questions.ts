@@ -51,6 +51,13 @@ type Topic = Pick<SavedConcept, 'name' | 'goal' | 'quote' | 'notesCheck'>
 // shortcut: examples further into very long notes may be reused, until notes are split by topic.
 const NOTES_TO_AVOID = 6_000
 
+/** Answers from an attempt that never sees the key, by question id. */
+export async function solveBlind(ai: Ai, model: string, questions: { id: string; kind: Item['kind']; question: string; choices: string[] }[]): Promise<Map<string, string>> {
+  if (!questions.length) return new Map()
+  const { data } = await ai.ask({ model, name: 'solve', schema: Solved, instructions: SOLVE, input: JSON.stringify(questions), effort: 'medium' })
+  return new Map(data.answers.map((a) => [a.id, a.answer]))
+}
+
 /** Questions whose answers a second, blind attempt agrees with. May return fewer than asked for. */
 export async function writeQuestions(ai: Ai, model: string, topic: Topic, wanted: Question[], earlier: string[], allNotes: string): Promise<Item[]> {
   const { data } = await ai.ask({
@@ -66,18 +73,8 @@ export async function writeQuestions(ai: Ai, model: string, topic: Topic, wanted
     .map((item, i) => ({ id: `q${i + 1}`, item }))
   if (!items.length) return []
 
-  const solvable = items.filter(({ item }) => item.kind !== 'words')
   const [solved, checked] = await Promise.all([
-    solvable.length
-      ? ai.ask({
-          model,
-          name: 'solve',
-          schema: Solved,
-          instructions: SOLVE,
-          input: JSON.stringify(solvable.map(({ id, item }) => ({ id, kind: item.kind, question: item.text, choices: item.choices }))),
-          effort: 'medium',
-        })
-      : undefined,
+    solveBlind(ai, model, items.filter(({ item }) => item.kind !== 'words').map(({ id, item }) => ({ id, kind: item.kind, question: item.text, choices: item.choices }))),
     checkFacts(ai, {
       model,
       notes: topic.quote,
@@ -90,7 +87,7 @@ export async function writeQuestions(ai: Ai, model: string, topic: Topic, wanted
 
   const ok = new Set(checked.rulings.filter((r) => r.show).map((r) => r.id))
   return items.flatMap(({ id, item }) => {
-    const blind = solved?.data.answers.find((a) => a.id === id)?.answer ?? ''
+    const blind = solved.get(id) ?? ''
     const agrees = item.kind === 'words' || (item.kind === 'choice' ? blind === item.answer : sameMaths(blind, item.answer) === 'same')
     if (!agrees || !ok.has(id)) return []
     return [{ ...item, hints: ok.has(`${id}-hints`) ? item.hints : [] }]

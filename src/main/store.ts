@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import type { Event, Question } from '../core/evidence.ts'
 import type { Concept } from '../core/methods.ts'
 import type { Reason } from '../core/decide.ts'
+import type { PictureKind } from './tasks/teach-picture.ts'
 import type { Lesson, TeachRequest } from './tasks/teach.ts'
 import type { Response } from './tasks/read-answer.ts'
 import type { Item } from './tasks/write-questions.ts'
@@ -14,6 +15,8 @@ export type SavedConcept = Concept & {
   goal: string
   /** The part of the student's notes that covers this idea. */
   quote: string
+  /** What kind of picture suits it. Missing in courses made before there were pictures. */
+  picture?: PictureKind | 'none'
   /** Whether those notes are right. Missing until they have been checked. */
   notesCheck?: { ok: boolean; mistakes: NotesMistake[] }
 }
@@ -24,7 +27,7 @@ export type SavedItem = Item & { id: string; conceptId: string; response?: Saved
 /** The step on screen. Saved whole, so closing the app loses nothing. */
 export type Step = { id: string; reason: Reason; conceptId?: string; draft: { answer: string; why: string }; submitted?: { at: number; answer: string; why: string } } & (
   | { kind: 'question' | 'followUp'; itemId: string; hintsAllowed: boolean; hintsShown: number }
-  | { kind: 'lesson'; lesson: Lesson; method: TeachRequest['method']; situation: TeachRequest['situation'] }
+  | { kind: 'lesson'; lesson: Lesson; method: Lesson['method']; situation: TeachRequest['situation'] }
   | { kind: 'stuck' | 'finish' }
 )
 

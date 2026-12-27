@@ -1,5 +1,5 @@
 // Checks maths answers by calculating, so a right answer in an unusual form is never marked wrong by a guess.
-import { parse, type MathNode } from 'mathjs'
+import { parse, type MathNode } from 'mathjs/number'
 
 export type Match = 'same' | 'different' | 'unknown'
 
@@ -30,6 +30,17 @@ export function sameMaths(student: string, key: string): Match {
   const target = right.plusC ? gaps[0] : 0
   if (gaps.every((gap) => Math.abs(gap - target) < 1e-6)) return 'same'
   return mine.ambiguous ? 'unknown' : 'different'
+}
+
+/** A formula as a function of the letters it may use, or undefined when it can't be read one certain way. */
+export function formula(text: string, letters: string[]): ((at: Record<string, number>) => number | undefined) | undefined {
+  const maths = read(text)
+  if (!maths || maths.ambiguous || maths.plusC || maths.letters.some((letter) => !letters.includes(letter))) return undefined
+  const ready = maths.node.compile()
+  return (at) => {
+    const result: unknown = ready.evaluate({ ...at })
+    return typeof result === 'number' && Number.isFinite(result) ? result : undefined
+  }
 }
 
 /** An answer key such as x*e^x/2 + C as LaTeX, or undefined when it is not maths we can read. */

@@ -104,7 +104,8 @@ function parse<T>(schema: z.ZodType<T>, text: string) {
 
 function toAiError(error: unknown): Error {
   if (error instanceof AiError) return error
-  if (error instanceof OpenAI.APIError && error.status) return kindFrom(error.status, error.code ?? undefined, error.message, error.param ?? undefined)
+  // Errors that arrive partway through an answer have a code but no status.
+  if (error instanceof OpenAI.APIError && (error.status || error.code)) return kindFrom(error.status, error.code ?? undefined, error.message, error.param ?? undefined)
   if (error instanceof OpenAI.APIError || error instanceof TypeError || (error as Error)?.name === 'TimeoutError') {
     return new AiError('unavailable', 'Could not reach ChatGPT.')
   }

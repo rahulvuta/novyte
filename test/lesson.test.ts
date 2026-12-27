@@ -44,7 +44,7 @@ beforeEach(() => {
   asked = []
   written = 0
   says = {
-    map_notes: () => ({ title: 'Parts', subject: 'calculus', concepts: [{ id: 'c1', name: 'Choosing u', goal: 'Choose u', importance: 5, needs: ['c1', 'gone'], quote: 'Choose u to be the part that gets simpler' }, { id: 'c2', name: 'Made up', goal: 'x', importance: 1, needs: [], quote: 'words that are not in the notes' }] }),
+    map_notes: () => ({ title: 'Parts', subject: 'calculus', concepts: [{ id: 'c1', name: 'Choosing u', goal: 'Choose u', importance: 5, needs: ['c1', 'gone'], picture: 'none', quote: 'Choose u to be the part that gets simpler' }, { id: 'c2', name: 'Made up', goal: 'x', importance: 1, needs: [], picture: 'none', quote: 'words that are not in the notes' }] }),
     questions: ({ write }) => ({ questions: write.map((q: string) => item(q, ++written)) }),
     solve: (questions) => ({ answers: questions.map((q: any) => ({ id: q.id, working: '', answer: 'e^x (x - 1)' })) }),
     fact_check: ({ statements }) => ({ verdicts: statements.map((s: any) => ({ id: s.id, working: '', verdict: 'supported', quoteSaysThis: s.quote ? true : null, correction: null })) }),
@@ -180,7 +180,7 @@ test('a question the blind solver disagrees with is never asked', async () => {
 })
 
 test('questions are written ahead, so moving on needs no writing', async () => {
-  says.map_notes = () => ({ title: 'T', subject: 's', concepts: ['c1', 'c2'].map((id) => ({ id, name: id, goal: 'g', importance: 3, needs: [], quote: 'Integration by parts reverses the product rule.' })) })
+  says.map_notes = () => ({ title: 'T', subject: 's', concepts: ['c1', 'c2'].map((id) => ({ id, name: id, goal: 'g', importance: 3, needs: [], picture: 'none', quote: 'Integration by parts reverses the product rule.' })) })
   let s = await begin()
   await Promise.all([lesson.getAhead(s.courseId), lesson.getAhead(s.courseId)])
   assert.equal(asked.filter((a) => a === 'questions').length, 3, 'first question, rest of this idea, start of the next')
@@ -231,7 +231,7 @@ test('a mistake in the notes is reported, and those notes are never used to teac
 
 test('a student who never needs a lesson still hears about a mistake in their notes', async () => {
   says.fact_check = ({ statements }) => ({ verdicts: statements.map((s: any) => ({ id: s.id, working: '', verdict: s.text.startsWith('Choose u') ? 'contradicted' : 'supported', quoteSaysThis: null, correction: 'The true version.' })) })
-  const idea = { goal: 'Choose u', importance: 5, needs: [], quote: 'Choose u to be the part that gets simpler' }
+  const idea = { goal: 'Choose u', importance: 5, needs: [], picture: 'none', quote: 'Choose u to be the part that gets simpler' }
   says.map_notes = () => ({ title: 'Parts', subject: 'calculus', concepts: [{ ...idea, id: 'c1', name: 'One' }, { ...idea, id: 'c2', name: 'Two' }] })
   let s = await begin()
   for (let i = 0; i < 4; i++) s = await answer(s.step ? s : await lesson.next(s.courseId))
@@ -243,6 +243,89 @@ test('a true part with a bad quote is kept, without the "from your notes" label'
   const s = await lesson.next((await answer(await begin(), '', '')).courseId)
   assert.deepEqual(is(s, 'lesson').lesson.parts.map((p) => [p.text, p.fromNotes]), [['True.', false]])
   assert.equal(asked.filter((a) => a === 'lesson').length, 1, 'no rewrite needed')
+})
+
+const GRAPH = {
+  xName: 'u', yName: 'v', xMin: 0, xMax: 1.6, tangentAt: null, slider: { name: 'right edge', from: 0.4, to: 1.5 },
+  curves: [{ name: 'v = sin u', formula: 'sin(x)' }], areas: [{ name: 'under', top: 'sin(x)', bottom: '0', from: '0', to: 'a' }],
+}
+const drawn = (more = {}) => ({
+  title: 'Two areas', picture: GRAPH, guess: { question: 'What happens to the area?', choices: ['It grows', 'It shrinks'], answer: 'It grows', why: 'The edge moves right.' },
+  parts: [{ text: 'A curve.', quote: null }, { text: 'It grew.', quote: null }], ...more,
+})
+/** Up to the point where the student has read a worked example and asked for another way. */
+async function anotherWay() {
+  const map = says.map_notes
+  says.map_notes = (input) => { const mapped = map(input); return { ...mapped, concepts: mapped.concepts.map((c: any) => ({ ...c, picture: 'graph' })) } }
+  const s = await lesson.next((await answer(await begin(), '', '')).courseId)
+  assert.equal(is(s, 'lesson').lesson.method, 'workedExample')
+  const solve = says.solve
+  says.solve = (questions) => (questions[0].id === 'guess' ? { answers: [{ id: 'guess', working: '', answer: 'It grows' }] } : solve(questions))
+  await lesson.act(s.courseId, s.step!.id, { type: 'anotherWay' })
+  return s.courseId
+}
+const taughtBy = async (courseId: string, s: Screen) => {
+  await lesson.act(courseId, s.step!.id, { type: 'read' })
+  return store.events(courseId).findLast((e) => e.type === 'taught')
+}
+
+test('asking for another way can bring a picture, checked label by label before it is shown', async () => {
+  const id = await anotherWay()
+  says.picture_lesson = () => drawn()
+  const checked: string[] = []
+  const check = says.fact_check
+  says.fact_check = (input) => (checked.push(...input.statements.map((s: any) => s.text)), check(input))
+  const s = await lesson.next(id)
+  assert.deepEqual([is(s, 'lesson').lesson.picture, is(s, 'lesson').lesson.guess?.answer], [{ kind: 'graph', ...GRAPH }, 'It grows'])
+  assert.equal(checked.filter((text) => text.includes('is correctly labelled "under"')).length, 1)
+  assert.equal(((await taughtBy(id, s)) as any).method, 'visual')
+})
+
+test('a picture that fails any check is replaced by a method not just tried, and saved as that method', async () => {
+  const check = says.fact_check
+  const bad: [string, () => void][] = [
+    ['cannot be drawn', () => (says.picture_lesson = () => drawn({ picture: { ...GRAPH, curves: [{ name: 'f', formula: 'what(x)' }] } }))],
+    ['has a wrong label', () => (says.fact_check = ({ statements }) => ({ verdicts: statements.map((s: any) => ({ id: s.id, working: '', verdict: s.text.includes('labelled "under"') ? 'contradicted' : 'supported', quoteSaysThis: null, correction: null })) }))],
+    ['never arrives', () => (says.picture_lesson = () => { throw new AiError('limit', 'Too many requests.') })],
+    ['asks for a guess the blind solver disagrees with', () => (says.picture_lesson = () => drawn({ guess: { ...drawn().guess, answer: 'It shrinks' } }))],
+  ]
+  for (const [why, breakIt] of bad) {
+    const [solve, map] = [says.solve, says.map_notes]
+    const id = await anotherWay()
+    says.picture_lesson = () => drawn()
+    breakIt()
+    const s = await lesson.next(id)
+    assert.deepEqual([is(s, 'lesson').lesson.picture, is(s, 'lesson').lesson.method], [undefined, 'explanation'], why)
+    assert.equal(((await taughtBy(id, s)) as any).method, 'explanation')
+    Object.assign(says, { fact_check: check, solve, map_notes: map })
+  }
+})
+
+test('the checker is never told that a diagram’s links are true', async () => {
+  const map = says.map_notes
+  const id = await anotherWay()
+  const course = store.course(id)
+  store.setConcepts(id, course.concepts.map((c) => ({ ...c, picture: 'causes' as const })))
+  says.map_notes = map
+  says.picture_lesson = () => drawn({ picture: {
+    switches: [{ id: 's', name: 'Insulin', off: 'is low', on: 'is high' }], things: [{ id: 't', name: 'Blood glucose', up: 'rises', down: 'falls' }], links: [{ from: 's', to: 't', effect: 'raises' }],
+  } })
+  let sent: any
+  const check = says.fact_check
+  says.fact_check = (input) => ((sent = input.context?.startsWith('One lesson') ? input : sent), check(input))
+  await lesson.next(id)
+  assert.equal(sent.statements.filter((s: any) => /when "Insulin" goes from "is low" to "is high", as a direct result "Blood glucose" rises/.test(s.text)).length, 1, 'the wrong link is there to be judged')
+  assert.doesNotMatch(sent.context, /glucose" rises|raises/)
+})
+
+test('the guess is solved from what the student can see, without the result', async () => {
+  const id = await anotherWay()
+  says.picture_lesson = () => drawn()
+  let seen = ''
+  says.solve = (questions) => ((seen = questions[0].question), { answers: [{ id: 'guess', working: '', answer: 'none' }] })
+  assert.equal(is(await lesson.next(id), 'lesson').lesson.picture, undefined, 'nobody could have known')
+  assert.match(seen, /A curve\.[^]*from 0\.4 to 1\.5/)
+  assert.doesNotMatch(seen, /a = 0\.4,|area "under" =/)
 })
 
 test('"I don\'t know" is taken as an honest blank, with no reading of the reasoning', async () => {

@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { toLatex } from '../core/answers.ts'
 import { decide, REASONS, timeLeft, type Decision } from '../core/decide.ts'
+import { pickMethod } from '../core/methods.ts'
 import { needsFollowUp, readConcept, type ConceptState, type Event, type Question, type Reasoning } from '../core/evidence.ts'
 import { summarize } from '../core/summary.ts'
 import { AiError, type Ai } from './ai.ts'
@@ -9,6 +10,7 @@ import type { NotesMistake, SavedCourse, SavedItem, Step, Store } from './store.
 import { checkFacts } from './tasks/check-facts.ts'
 import { mapNotes } from './tasks/map-notes.ts'
 import { readAnswer } from './tasks/read-answer.ts'
+import { teachWithPicture } from './tasks/teach-picture.ts'
 import { teach, type Lesson } from './tasks/teach.ts'
 import { writeQuestions } from './tasks/write-questions.ts'
 
@@ -62,8 +64,7 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
     if (source.length > MAX_NOTES) throw new Error('That is a lot of notes. Paste one topic at a time.')
     const { title, subject, concepts } = await mapNotes(ai, await model(), source)
     if (!concepts.length) throw new Error("We couldn't find an idea to teach in that. Try notes that explain something.")
-    // shortcut: no idea is marked as drawable, so the visual method is never picked, until the workspace can draw.
-    const id = store.addCourse({ title, notes: source, concepts: concepts.map((c) => ({ ...c, subject, visual: false })) }, now())
+    const id = store.addCourse({ title, notes: source, concepts: concepts.map((c) => ({ ...c, subject, visual: c.picture !== 'none' })) }, now())
     return start(id, minutes)
   }
 
@@ -215,13 +216,19 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
     if (next.move === 'teach') {
       const last = store.events(courseId).findLast((e) => e.type === 'answered' && e.conceptId === concept.id)
       const item = last?.type === 'answered' ? store.item(last.itemId) : undefined
-      const lesson = await teach(ai, await model(), {
+      const request = {
         concept,
-        method: next.method,
         situation: next.situation,
         student: item?.response && { question: item.text, answer: item.response.answer, why: [item.response.why, item.response.more].filter(Boolean).join('\n') },
-      })
-      return store.setStep(courseId, { ...base, kind: 'lesson', lesson, method: next.method, situation: next.situation })
+      }
+      let lesson: Lesson
+      if (next.method === 'visual') {
+        // If no picture passes its checks, use the best other method that wasn't just tried.
+        const before = store.events(courseId).findLast((e) => e.type === 'taught' && e.conceptId === concept.id) as Extract<Event, { type: 'taught' }> | undefined
+        const backup = pickMethod(next.considered.filter((e) => e.method !== 'visual'), before?.method === 'repair' ? undefined : before?.method)
+        lesson = await teachWithPicture(ai, await model(), { ...request, picture: concept.picture === 'causes' ? 'causes' : 'graph', backup: backup === 'explanation' ? 'explanation' : 'workedExample' })
+      } else lesson = await teach(ai, await model(), { ...request, method: next.method })
+      return store.setStep(courseId, { ...base, kind: 'lesson', lesson, method: lesson.method, situation: next.situation })
     }
     await stock(courseId, concept.id, next.question)
     const item = store.unused(concept.id, next.question)
