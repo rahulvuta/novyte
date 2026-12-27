@@ -1,0 +1,50 @@
+// Decides which AI-written claims a student may see. No AI calls here: ChatGPT gives verdicts, this code decides.
+
+export type Claim = { id: string; text: string; /** Exact words from the student's notes, or null for background knowledge. */ quote: string | null }
+export type Verdict = {
+  id: string
+  verdict: 'supported' | 'contradicted' | 'unsure'
+  /** Whether the quoted words actually say this. Null when there is no quote. */
+  quoteSaysThis: boolean | null
+  correction: string | null
+}
+export type Ruling = {
+  id: string
+  show: boolean
+  reason: 'checked' | 'invented_quote' | 'quote_mismatch' | 'contradicted' | 'unsure' | 'not_checked' | 'notes_look_wrong'
+  correction: string | null
+}
+
+const MIN_QUOTE = 12
+
+export function rule(claims: Claim[], verdicts: Verdict[], notes: string): Ruling[] {
+  return claims.map(({ id, quote }) => {
+    if (quote !== null && !quoteIsReal(quote, notes)) return { id, show: false, reason: 'invented_quote', correction: null }
+    const mine = verdicts.filter((v) => v.id === id)
+    const against = mine.find((v) => v.verdict === 'contradicted')
+    if (against) return { id, show: false, reason: against.quoteSaysThis ? 'notes_look_wrong' : 'contradicted', correction: against.correction }
+    if (mine.length === 0) return { id, show: false, reason: 'not_checked', correction: null }
+    if (mine.some((v) => v.verdict === 'unsure')) return { id, show: false, reason: 'unsure', correction: null }
+    if (quote !== null && mine.some((v) => !v.quoteSaysThis)) return { id, show: false, reason: 'quote_mismatch', correction: null }
+    return { id, show: true, reason: 'checked', correction: null }
+  })
+}
+
+export function quoteIsReal(quote: string, notes: string): boolean {
+  const wanted = normalize(quote)
+  return wanted.length >= MIN_QUOTE && normalize(notes).includes(wanted)
+}
+
+// PDF text differs from what a person sees: ligatures, curly quotes, words split across lines.
+function normalize(text: string): string {
+  return text
+    .normalize('NFKC')
+    .replace(/\u00ad/g, '')
+    .replace(/(\p{L})-\s*\n\s*(\p{L})/gu, '$1$2')
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[‐‑–—−]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+}

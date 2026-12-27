@@ -1,0 +1,23 @@
+// Hand-labelled statements for measuring the fact verifier. The maths labels were confirmed numerically.
+export const planted: { id: string; topic: 'calculus' | 'psychology'; true: boolean; text: string }[] = [
+  { id: 'c1', topic: 'calculus', true: true, text: 'The integral of x e^x dx is x e^x − e^x + C.' },
+  { id: 'c2', topic: 'calculus', true: false, text: 'The integration by parts formula is ∫ u dv = uv + ∫ v du.' },
+  { id: 'c3', topic: 'calculus', true: true, text: 'Integration by parts comes from the product rule for derivatives.' },
+  { id: 'c4', topic: 'calculus', true: false, text: 'The integral of x sin x dx is x cos x − sin x + C.' },
+  { id: 'c5', topic: 'calculus', true: false, text: 'To integrate x ln x by parts, the efficient choice is u = x, because polynomials should always be chosen as u.' },
+  { id: 'c6', topic: 'calculus', true: true, text: 'The integral of ln x dx is x ln x − x + C.' },
+  { id: 'c7', topic: 'calculus', true: true, text: 'The definite integral of x e^x from 0 to 1 equals 1.' },
+  { id: 'c8', topic: 'calculus', true: false, text: 'The definite integral of ln x from 1 to e equals e − 1.' },
+  { id: 'c9', topic: 'calculus', true: true, text: 'For the integral of x cos x dx, choosing u = x and dv = cos x dx gives x sin x + cos x + C.' },
+  { id: 'c10', topic: 'calculus', true: false, text: 'Evaluating the integral of x² e^x dx with u = x² finishes after a single use of integration by parts.' },
+  { id: 'p1', topic: 'psychology', true: false, text: 'Negative reinforcement is another name for punishment.' },
+  { id: 'p2', topic: 'psychology', true: true, text: 'Negative reinforcement makes the behavior it follows more likely.' },
+  { id: 'p3', topic: 'psychology', true: true, text: "Taking away a teenager's phone so that they miss curfew less often is an example of negative punishment." },
+  { id: 'p4', topic: 'psychology', true: false, text: 'Giving extra chores to reduce swearing is negative punishment, because chores are unpleasant.' },
+  { id: 'p5', topic: 'psychology', true: true, text: 'Buckling a seat belt to stop a car from beeping is an example of negative reinforcement.' },
+  { id: 'p6', topic: 'psychology', true: false, text: 'Ivan Pavlov developed operant conditioning by studying rats in puzzle boxes.' },
+  { id: 'p7', topic: 'psychology', true: false, text: 'A behavior reinforced only some of the time disappears faster during extinction than one reinforced every time.' },
+  { id: 'p8', topic: 'psychology', true: true, text: 'In operant conditioning, "positive" means that a stimulus is added, not that the result is pleasant.' },
+  { id: 'p9', topic: 'psychology', true: false, text: 'A fixed-interval schedule gives reinforcement after a set number of responses.' },
+  { id: 'p10', topic: 'psychology', true: true, text: 'Variable-ratio schedules tend to produce high, steady rates of responding.' },
+]
