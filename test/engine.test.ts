@@ -127,6 +127,16 @@ test('a slip on a review reopens the idea instead of asking the same review fore
   assert.equal(status([...twice, { ...slip, itemId: 'fixed', question: 'check', answer: 'right', at: at + 3 }]), 'learning')
 })
 
+test('a mistaken idea that survives its repair lesson gets different teaching, not the same lesson again', () => {
+  const miss = { answer: 'wrong', reasoning: 'flawed' } as const
+  const first = history({ ...probe, ...miss }, taught('repair', 'misconception'), miss)
+  const second = next(first)
+  assert.ok(second.move === 'teach' && second.method !== 'repair')
+  const third = next(history({ ...probe, ...miss }, taught('repair', 'misconception'), miss, taught(second.method, 'misconception'), miss))
+  assert.ok(third.move === 'teach' && !['repair', second.method].includes(third.method))
+  assert.equal(third.reason, 'switchMethod')
+})
+
 test('asking for another way always works, even mid follow-up or once verified', () => {
   const another = { type: 'chose', choice: 'anotherWay' } as Part
   for (const before of [[{ ...probe, reasoning: 'flawed' }], [{}, transfer]] as Part[][]) {

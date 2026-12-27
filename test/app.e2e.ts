@@ -10,9 +10,10 @@ import { after, before, test } from 'node:test'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
 
-const NOTES = 'To use integration by parts, choose u to be the factor that becomes simpler when you differentiate it. For the integral of x e^x, choose u = x, because its derivative is 1.'
+const NOTES = 'Always choose u to be the first factor. The aim is to choose u to be the factor that becomes simpler when you differentiate it. For the integral of x e^x, choose u = x, because its derivative is 1.'
 const { publicKey, privateKey } = await generateKeyPair('RS256')
 const data = mkdtempSync(join(tmpdir(), 'novyte-app-'))
+const WRONG = 'Always choose u to be the first factor'
 let base = ''
 let nonce = ''
 let flawed = true
@@ -29,7 +30,7 @@ const replies: Record<string, (input: any) => object> = {
     title: 'Integration by parts',
     subject: 'calculus',
     concepts: [
-      { id: 'c1', name: 'Choosing u and dv', goal: 'Choose u and dv so the new integral is simpler.', importance: 5, needs: [], quote: 'choose u to be the factor that becomes simpler when you differentiate it' },
+      { id: 'c1', name: 'Choosing u and dv', goal: 'Choose u and dv so the new integral is simpler.', importance: 5, needs: [], quote: 'Always choose u to be the first factor. The aim is to choose u to be the factor that becomes simpler when you differentiate it.' },
     ],
   }),
   questions: ({ write }) => ({
@@ -40,7 +41,7 @@ const replies: Record<string, (input: any) => object> = {
     })),
   }),
   solve: (questions) => ({ answers: questions.map(({ id }: any) => ({ id, working: '', answer: 'x sin x + cos x + C' })) }),
-  fact_check: ({ statements }) => ({ verdicts: statements.map(({ id, quote }: any) => ({ id, working: '', verdict: 'supported', quoteSaysThis: quote ? true : null, correction: null })) }),
+  fact_check: ({ statements }) => ({ verdicts: statements.map(({ id, quote, text }: any) => ({ id, working: '', verdict: text.startsWith(WRONG) ? 'contradicted' : 'supported', quoteSaysThis: quote ? true : null, correction: 'Choose $u$ to be the factor that becomes simpler when you differentiate it.' })) }),
   reading: () => ({ thinking: '', answerIsRight: true, reasoning: flawed ? 'flawed' : 'sound', studentWords: flawed ? 'it’s written first' : 'x gets simpler', confident: true, followUp: 'What would you pick for $u$ if it were written $\\int \\cos(x)\\,x\\,dx$ instead?' }),
   lesson: () => ({
     title: 'What makes a good $u$',
@@ -170,6 +171,7 @@ test('sign in, start, get killed mid-question, come back, and finish', { timeout
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'between.png') })
 
   await button('Try one myself').waitFor()
+  await page.getByText('Your notes look wrong here.').waitFor()
   await shot('lesson')
   flawed = false
   await button('Try one myself').click()

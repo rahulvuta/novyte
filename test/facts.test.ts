@@ -32,6 +32,7 @@ test('the notes are blamed only when they really say the wrong thing', () => {
   assert.deepEqual(outcome(real, [verdict({ verdict: 'contradicted', quoteSaysThis: true })]), [false, 'notes_look_wrong'])
   assert.deepEqual(outcome(real, [verdict({ verdict: 'contradicted', quoteSaysThis: false })]), [false, 'contradicted'])
   assert.deepEqual(outcome(real, [verdict({ quoteSaysThis: false })]), [false, 'quote_mismatch'])
+  assert.deepEqual(outcome('Skinner proved this in 1938', [verdict({ verdict: 'contradicted', quoteSaysThis: true })]), [false, 'contradicted'], 'a wrong claim is wrong first, whatever it quotes')
 })
 
 test('quotes match across PDF line breaks and curly quotes', () => {

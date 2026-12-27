@@ -8,8 +8,16 @@ import type { Lesson, TeachRequest } from './tasks/teach.ts'
 import type { Response } from './tasks/read-answer.ts'
 import type { Item } from './tasks/write-questions.ts'
 
-export type SavedConcept = Concept & { name: string; goal: string; quote: string }
-export type SavedCourse = { id: string; title: string; concepts: SavedConcept[] }
+export type NotesMistake = { says: string; correct: string }
+export type SavedConcept = Concept & {
+  name: string
+  goal: string
+  /** The part of the student's notes that covers this idea. */
+  quote: string
+  /** Whether those notes are right. Missing until they have been checked. */
+  notesCheck?: { ok: boolean; mistakes: NotesMistake[] }
+}
+export type SavedCourse = { id: string; title: string; notes: string; concepts: SavedConcept[] }
 /** What the student said about a question, and what we took from it. */
 export type SavedResponse = Response & { words: string; followUp: string }
 export type SavedItem = Item & { id: string; conceptId: string; response?: SavedResponse }
@@ -61,10 +69,11 @@ export function openStore(path: string) {
     },
     courses: () => db.prepare('SELECT id, title FROM courses ORDER BY seen_at DESC').all() as { id: string; title: string }[],
     course(id: string): SavedCourse {
-      const row = db.prepare('SELECT id, title, concepts FROM courses WHERE id = ?').get(id)
+      const row = db.prepare('SELECT id, title, notes, concepts FROM courses WHERE id = ?').get(id)
       if (!row) throw new Error('No such course')
-      return { id, title: text(row, 'title'), concepts: JSON.parse(text(row, 'concepts')) }
+      return { id, title: text(row, 'title'), notes: text(row, 'notes'), concepts: JSON.parse(text(row, 'concepts')) }
     },
+    setConcepts: (id: string, concepts: SavedConcept[]) => void db.prepare('UPDATE courses SET concepts = ? WHERE id = ?').run(JSON.stringify(concepts), id),
 
     seenAt: (id: string) => db.prepare('SELECT seen_at FROM courses WHERE id = ?').get(id)?.seen_at as number,
     see: (id: string, at: number) => void db.prepare('UPDATE courses SET seen_at = ? WHERE id = ?').run(at, id),

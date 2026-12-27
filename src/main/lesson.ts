@@ -5,7 +5,8 @@ import { decide, REASONS, timeLeft, type Decision } from '../core/decide.ts'
 import { needsFollowUp, readConcept, type ConceptState, type Event, type Question, type Reasoning } from '../core/evidence.ts'
 import { summarize } from '../core/summary.ts'
 import { AiError, type Ai } from './ai.ts'
-import type { SavedCourse, SavedItem, Step, Store } from './store.ts'
+import type { NotesMistake, SavedCourse, SavedItem, Step, Store } from './store.ts'
+import { checkFacts } from './tasks/check-facts.ts'
 import { mapNotes } from './tasks/map-notes.ts'
 import { readAnswer } from './tasks/read-answer.ts'
 import { teach, type Lesson } from './tasks/teach.ts'
@@ -31,9 +32,9 @@ export type Screen = {
   step?: { id: string; reason: string; concept: string; draft: Step['draft'] } & (
     | { kind: 'question'; purpose: Question; text: string; format: SavedItem['kind']; choices: string[]; hints: string[]; moreHints: boolean }
     | { kind: 'followUp'; question: string; yours: { answer: string; why: string }; words: string; ask: string }
-    | { kind: 'lesson'; lesson: Lesson; notes: string }
+    | { kind: 'lesson'; lesson: Lesson; notes: string; notesMistakes: NotesMistake[] }
     | { kind: 'stuck' }
-    | { kind: 'finish'; shown: { name: string; reviewAt: number }[]; started: string[]; notYet: string[] }
+    | { kind: 'finish'; shown: { name: string; reviewAt: number }[]; started: string[]; notYet: string[]; notesMistakes: NotesMistake[] }
   )
 }
 
@@ -46,6 +47,7 @@ const AWAY = 2 * 60_000
 export function createLesson({ store, ai, model, now = Date.now }: { store: Store; ai: Ai; model: () => Promise<string>; now?: () => number }) {
   const queues = new Map<string, Promise<unknown>>()
   const writing = new Map<string, Promise<void>>()
+  const checkingNotes = new Map<string, Promise<void>>()
 
   /** One thing at a time per course, so a double click can't count twice. */
   function inTurn<T>(courseId: string, work: () => Promise<T>): Promise<T> {
@@ -86,7 +88,14 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
       touch(courseId)
       const waiting = store.step(courseId)
       if (waiting?.submitted) await mark(courseId, waiting)
-      if (!store.step(courseId)) await prepare(courseId, decision(courseId))
+      const checked = checkNotes(courseId)
+      checked.catch(() => {})
+      if (!store.step(courseId)) {
+        const then = decision(courseId)
+        // Never teach from notes nobody has checked. A first question can be written meanwhile.
+        if (then.move === 'teach') await checked
+        await prepare(courseId, then)
+      }
       return show(courseId)
     })
   }
@@ -223,6 +232,27 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
     })
   }
 
+  /** Checks what the student's own notes say, once per course, one sentence at a time. */
+  function checkNotes(courseId: string): Promise<void> {
+    const underway = checkingNotes.get(courseId)
+    if (underway) return underway
+    const { concepts } = store.course(courseId)
+    if (concepts.every((c) => c.notesCheck)) return Promise.resolve()
+    const job = (async () => {
+      const sentences = concepts.map((c) => c.quote.split(/(?<=[.!?])\s+/))
+      const claims = sentences.flatMap((list, c) => list.map((text, i) => ({ id: `${c}-${i}`, text, quote: null })))
+      const { rulings } = await checkFacts(ai, { model: await model(), claims, notes: '', context: 'Sentences from a student’s own notes, in order.' })
+      const results = new Map(rulings.map((r) => [r.id, r]))
+      store.setConcepts(courseId, concepts.map((concept, c) => {
+        const mine = sentences[c].map((says, i) => ({ says, ruling: results.get(`${c}-${i}`)! }))
+        const mistakes = mine.filter((m) => m.ruling.reason === 'contradicted').map((m) => ({ says: m.says, correct: m.ruling.correction ?? '' }))
+        return { ...concept, notesCheck: { ok: mine.every((m) => m.ruling.show), mistakes } }
+      }))
+    })().finally(() => checkingNotes.delete(courseId))
+    checkingNotes.set(courseId, job)
+    return job
+  }
+
   /** Makes sure a checked question of this kind is waiting, trying twice. */
   async function stock(courseId: string, conceptId: string, question: Question) {
     const underway = writing.get(`${conceptId} ${question}`)
@@ -231,11 +261,11 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
   }
 
   function write(courseId: string, conceptId: string, wanted: Question[]): Promise<void> {
-    const { concepts } = store.course(courseId)
+    const { concepts, notes } = store.course(courseId)
     const keys = wanted.map((question) => `${conceptId} ${question}`)
     const job = (async () => {
       const earlier = concepts.flatMap((c) => store.items(c.id)).map((i) => i.text)
-      const items = await writeQuestions(ai, await model(), concepts.find((c) => c.id === conceptId)!, wanted, earlier)
+      const items = await writeQuestions(ai, await model(), concepts.find((c) => c.id === conceptId)!, wanted, earlier, notes)
       store.together(() => store.addItems(courseId, conceptId, items))
     })().finally(() => keys.forEach((key) => writing.delete(key)))
     keys.forEach((key) => writing.set(key, job))
@@ -291,10 +321,15 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
       const { answer, why, words, followUp } = item.response!
       return { kind: 'followUp' as const, question: item.text, yours: { answer, why }, words, ask: followUp }
     }
-    if (step.kind === 'lesson') return { kind: 'lesson' as const, lesson: step.lesson, notes: course.concepts.find((c) => c.id === step.conceptId)!.quote }
+    if (step.kind === 'lesson') {
+      const { quote, notesCheck } = course.concepts.find((c) => c.id === step.conceptId)!
+      return { kind: 'lesson' as const, lesson: step.lesson, notes: quote, notesMistakes: notesCheck?.mistakes ?? [] }
+    }
     if (step.kind === 'stuck') return { kind: 'stuck' as const }
     const { shown, started, notYet } = summarize(course, events)
-    return { kind: 'finish' as const, shown: shown.map((s) => ({ name: name(s.conceptId), reviewAt: s.reviewAt })), started: started.map(name), notYet: notYet.map(name) }
+    // Two ideas can cover the same sentence of the notes.
+    const mistakes = new Map(course.concepts.flatMap((c) => c.notesCheck?.mistakes ?? []).map((m) => [m.says, m]))
+    return { kind: 'finish' as const, shown: shown.map((s) => ({ name: name(s.conceptId), reviewAt: s.reviewAt })), started: started.map(name), notYet: notYet.map(name), notesMistakes: [...mistakes.values()] }
   }
 
   /** The result of the answer just given, once there is nothing left to ask about it. */

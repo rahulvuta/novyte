@@ -123,7 +123,9 @@ export function decide(course: Course, events: Event[], now: number): Decision {
         return { move: 'offerSetAside', conceptId, reason: 'stuck', evidence }
       }
       const method = latest.after?.method
-      if (latest.reasoning === 'flawed' && method !== 'repair') {
+      const lastSolid = attempts.findLast(isSolid)?.index ?? -1
+      const repaired = events.some((e, i) => i > lastSolid && e.type === 'taught' && e.conceptId === conceptId && e.method === 'repair')
+      if (latest.reasoning === 'flawed' && !repaired) {
         return { move: 'teach', method: 'repair', situation: 'misconception', considered: [], conceptId, reason: 'misconception', evidence }
       }
       const [before] = attempts.filter((a) => a.setback).slice(-2)
@@ -142,6 +144,8 @@ export function decide(course: Course, events: Event[], now: number): Decision {
     function teach(reason: Reason, situation: Situation, avoid?: Method | 'repair'): Decision {
       const considered = estimateMethods(events, course.concepts, concept, situation)
       const method = pickMethod(considered, avoid === 'repair' ? undefined : avoid)
+      const before = latest?.after?.method
+      if (reason === 'notYet' && before && before !== 'repair' && before !== method) reason = 'switchMethod'
       return { move: 'teach', method, situation, considered, conceptId, reason, evidence }
     }
 

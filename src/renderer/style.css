@@ -83,6 +83,10 @@ input[type='radio'] { accent-color: var(--spruce); width: 1.1rem; height: 1.1rem
 .parts { display: grid; gap: 1.35rem; font: 1.2rem/1.65 var(--tutor); }
 .parts small { display: block; margin-top: 0.3rem; }
 .caution { padding: 0.9rem 1.1rem; border-radius: 0.6rem; background: #f6e3ec; }
+.step > .caution { margin-top: 2rem; }
+.caution dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.3rem 1rem; margin: 0.7rem 0 0; }
+.caution dt { color: var(--soft); }
+.caution dd { margin: 0; font-family: var(--tutor); }
 summary { min-height: 2.75rem; display: flex; align-items: center; color: var(--spruce); text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
 details p { font-family: var(--tutor); color: var(--soft); }
 

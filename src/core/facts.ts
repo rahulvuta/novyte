@@ -19,12 +19,14 @@ const MIN_QUOTE = 12
 
 export function rule(claims: Claim[], verdicts: Verdict[], notes: string): Ruling[] {
   return claims.map(({ id, quote }) => {
-    if (quote !== null && !quoteIsReal(quote, notes)) return { id, show: false, reason: 'invented_quote', correction: null }
+    const real = quote !== null && quoteIsReal(quote, notes)
     const mine = verdicts.filter((v) => v.id === id)
     const against = mine.find((v) => v.verdict === 'contradicted')
-    if (against) return { id, show: false, reason: against.quoteSaysThis ? 'notes_look_wrong' : 'contradicted', correction: against.correction }
+    if (against) return { id, show: false, reason: real && against.quoteSaysThis ? 'notes_look_wrong' : 'contradicted', correction: against.correction }
     if (mine.length === 0) return { id, show: false, reason: 'not_checked', correction: null }
     if (mine.some((v) => v.verdict === 'unsure')) return { id, show: false, reason: 'unsure', correction: null }
+    // From here on the claim itself is supported, and only where it came from is in doubt.
+    if (quote !== null && !real) return { id, show: false, reason: 'invented_quote', correction: null }
     if (quote !== null && mine.some((v) => !v.quoteSaysThis)) return { id, show: false, reason: 'quote_mismatch', correction: null }
     return { id, show: true, reason: 'checked', correction: null }
   })

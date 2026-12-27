@@ -212,6 +212,39 @@ test('a wrong part of a lesson is rewritten, and if it stays wrong the student s
   assert.equal(is(s, 'lesson').lesson.parts[0].text, 'Choose u to be the part that gets simpler')
 })
 
+test('a mistake in the notes is reported, and those notes are never used to teach', async () => {
+  const bad = 'Choose u to be the part that gets simpler'
+  says.fact_check = ({ statements }) => ({ verdicts: statements.map((s: any) => ({ id: s.id, working: '', verdict: [bad, 'Second part.'].includes(s.text) ? 'contradicted' : 'supported', quoteSaysThis: null, correction: 'The true version.' })) })
+  let taughtWith: any
+  const lessonText = says.lesson
+  says.lesson = (input) => ((taughtWith = input), lessonText(input))
+  let s = await begin()
+  assert.ok(!JSON.stringify(s).includes('The true version.'), 'a correction would give the first question away')
+  s = await answer(s, '', '')
+  await assert.rejects(lesson.next(s.courseId), { kind: 'bad_output' }, 'better nothing than notes known to be wrong')
+  assert.deepEqual(taughtWith.mistakesInNotes, [{ says: bad, correct: 'The true version.' }])
+
+  says.lesson = () => ({ title: 'T', parts: [{ text: 'First part.', quote: null }] })
+  s = await lesson.next(s.courseId)
+  assert.deepEqual(is(s, 'lesson').notesMistakes, [{ says: bad, correct: 'The true version.' }])
+})
+
+test('a student who never needs a lesson still hears about a mistake in their notes', async () => {
+  says.fact_check = ({ statements }) => ({ verdicts: statements.map((s: any) => ({ id: s.id, working: '', verdict: s.text.startsWith('Choose u') ? 'contradicted' : 'supported', quoteSaysThis: null, correction: 'The true version.' })) })
+  const idea = { goal: 'Choose u', importance: 5, needs: [], quote: 'Choose u to be the part that gets simpler' }
+  says.map_notes = () => ({ title: 'Parts', subject: 'calculus', concepts: [{ ...idea, id: 'c1', name: 'One' }, { ...idea, id: 'c2', name: 'Two' }] })
+  let s = await begin()
+  for (let i = 0; i < 4; i++) s = await answer(s.step ? s : await lesson.next(s.courseId))
+  assert.deepEqual(is(s, 'finish').notesMistakes.map((m) => m.correct), ['The true version.'], 'once, though two ideas share the sentence')
+})
+
+test('a true part with a bad quote is kept, without the "from your notes" label', async () => {
+  says.lesson = () => ({ title: 'T', parts: [{ text: 'True.', quote: 'words that are not in the notes' }] })
+  const s = await lesson.next((await answer(await begin(), '', '')).courseId)
+  assert.deepEqual(is(s, 'lesson').lesson.parts.map((p) => [p.text, p.fromNotes]), [['True.', false]])
+  assert.equal(asked.filter((a) => a === 'lesson').length, 1, 'no rewrite needed')
+})
+
 test('"I don\'t know" is taken as an honest blank, with no reading of the reasoning', async () => {
   const s = await answer(await begin(), '', '')
   assert.deepEqual([s.feedback?.answer, asked.includes('reading')], ['blank', false])

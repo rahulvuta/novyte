@@ -206,11 +206,7 @@ function Lesson({ step, act, busy }: Does & { step: Of<'lesson'> }) {
       <h1 ref={heading} tabIndex={-1}>
         <Maths>{lesson.title}</Maths>
       </h1>
-      {lesson.notesProblem && (
-        <p className="caution">
-          <strong>Your notes may have a mistake.</strong> <Maths>{lesson.notesProblem}</Maths>
-        </p>
-      )}
+      <NotesMistakes mistakes={step.notesMistakes} />
       {lesson.notesOnly && <p className="caution">Our own explanation didn’t pass its fact check, so here are your notes instead.</p>}
       <div className="parts">
         {lesson.parts.map((part) => (
@@ -237,6 +233,22 @@ function Lesson({ step, act, busy }: Does & { step: Of<'lesson'> }) {
         </button>
       </div>
     </article>
+  )
+}
+
+function NotesMistakes({ mistakes }: { mistakes: Of<'finish'>['notesMistakes'] }) {
+  if (!mistakes.length) return null
+  return (
+    <div className="caution">
+      <strong>Your notes look wrong here. Check with your teacher or textbook.</strong>
+      {mistakes.map(({ says, correct }) => (
+        <dl key={says}>
+          <dt>They say</dt>
+          <dd><Maths>{says}</Maths></dd>
+          {correct && <><dt>It should be</dt><dd><Maths>{correct}</Maths></dd></>}
+        </dl>
+      ))}
+    </div>
   )
 }
 
@@ -284,6 +296,7 @@ function Finish({ step, again, leave, busy }: { step: Of<'finish'>; again: () =>
           <ul>{step.notYet.map((name) => <li key={name}>{name}</li>)}</ul>
         </>
       )}
+      <NotesMistakes mistakes={step.notesMistakes} />
       <div className="actions">
         <button type="button" className="primary" onClick={leave} disabled={busy}>
           Done
