@@ -227,8 +227,9 @@ export function describe(picture: Picture): { claims: string[]; before: string; 
       return `While nothing else changes, ${from ? `when "${from.name}" goes from "${from.off}" to "${from.on}"` : `when ${says(l.from, 'up')}`}, as a direct result ${says(l.to, l.effect === 'raises' ? 'up' : 'down')}.`
     }),
     before: [
+      'Each link is about one change by itself: everything else that could matter is held the same.',
       ...switches.map((s) => `The student can switch "${s.name}" from "${s.off}" to "${s.on}".`),
-      ...things.map((t) => `"${t.name}" may ${t.up}, ${t.down} or not change. It depends directly on: ${links.filter((l) => l.to === t.id).map((l) => `"${[...switches, ...things].find((n) => n.id === l.from)!.name}"`).join(', ')}.`),
+      ...things.map((t) => `"${t.name}" will be shown as "${t.up}", "${t.down}" or unchanged. It depends directly on: ${links.filter((l) => l.to === t.id).map((l) => `"${[...switches, ...things].find((n) => n.id === l.from)!.name}"`).join(', ')}.`),
     ].join('\n'),
     // Its results come from its links, so they would only seem to prove a wrong link right.
     after: '',

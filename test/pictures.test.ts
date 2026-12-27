@@ -99,5 +99,6 @@ test('every label and link becomes a statement to check, with calculated results
     'While nothing else changes, when "Deer" increase, as a direct result "Young trees" decrease.',
   ])
   assert.doesNotMatch(diagram.before, /raises|lowers|is pulled/, 'what is seen first does not give the answer away')
+  assert.match(diagram.before, /everything else that could matter is held the same/)
   assert.equal(diagram.after, '', 'results of a wrong link must never look like proof of it')
 })

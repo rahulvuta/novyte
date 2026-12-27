@@ -24,6 +24,8 @@ export const store = {
     await rename(`${file}.tmp`, file)
   },
 }
+/** Live scripts use a light model, to spare the plan's limit. MODEL=<the app's model> measures what students really get. */
+export const testModel = process.env.MODEL ?? 'gpt-6-luna'
 export const auth = createAuth({
   store,
   signInTimeoutMs: 20 * 60_000,

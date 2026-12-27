@@ -5,7 +5,7 @@ import { planted } from '../eval/planted-claims.ts'
 import { AiError, createAi, type Answer } from '../src/main/ai.ts'
 import { AuthError } from '../src/main/auth.ts'
 import { checkFacts } from '../src/main/tasks/check-facts.ts'
-import { auth, store } from './account.ts'
+import { auth, store, testModel as model } from './account.ts'
 
 const ai = createAi({ token: auth.accessToken })
 const report: Record<string, unknown> = { date: new Date().toISOString() }
@@ -39,13 +39,11 @@ if (process.argv.includes('--fresh') || !before?.refreshToken) {
 }
 if (failed) process.exit(1)
 
-let model = process.env.MODEL ?? ''
 await step('models', async () => {
   const models = await ai.models()
-  model ||= models[0]?.slug
   return { using: model, available: models.map((m) => m.slug) }
 })
-if (!model) process.exit(1)
+if (failed) process.exit(1)
 
 await step('reads flawed reasoning behind a right answer', async () => {
   const answer = await ai.ask({

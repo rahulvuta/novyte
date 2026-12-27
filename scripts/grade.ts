@@ -1,11 +1,11 @@
-// Measures how well ChatGPT reads students' reasoning, against labels written beforehand. Writes eval/grading-report.md.
+// Measures how well ChatGPT reads students' reasoning, against labels written beforehand. Only a run with MODEL set rewrites eval/grading-report.md.
 // Run: npm run grade   (uses your ChatGPT plan, about 210 short requests, a minute or so)
 import { writeFile } from 'node:fs/promises'
 import { simulateMany } from '../eval/simulate.ts'
 import { studentAnswers } from '../eval/student-answers.ts'
 import { createAi } from '../src/main/ai.ts'
 import { readAnswer, type Reading } from '../src/main/tasks/read-answer.ts'
-import { auth } from './account.ts'
+import { auth, testModel as model } from './account.ts'
 
 // Set before the first run.
 const CATCH_AT_LEAST = 0.8
@@ -14,7 +14,6 @@ const RUNS = 2
 const AT_ONCE = 12
 
 const ai = createAi({ token: auth.accessToken })
-const model = process.env.MODEL ?? (await ai.models())[0].slug
 const jobs = Array.from({ length: RUNS }, () => studentAnswers).flat()
 const readings: Reading[] = []
 let next = 0
@@ -119,6 +118,6 @@ ${disagreements.length ? `${HEADER}\n${disagreements.map((d) => row(d.id, d.runs
 ${HEADER}
 ${rows.map((d) => row(d.id, d.runs)).join('\n')}
 `
-await writeFile('eval/grading-report.md', report)
+if (process.env.MODEL) await writeFile('eval/grading-report.md', report)
 console.log(report.slice(0, report.indexOf('## Every answer')))
 console.log(`${jobs.length} requests in ${Math.round((Date.now() - started) / 1000)}s`)

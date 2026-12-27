@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { createAi, type Ai, type Ask } from '../src/main/ai.ts'
 import { createLesson, type Screen } from '../src/main/lesson.ts'
 import { openStore } from '../src/main/store.ts'
-import { auth } from './account.ts'
+import { auth, testModel } from './account.ts'
 
 type Topic = { notes: string; wrongNotes: string; belief: string; repaired: string }
 const TOPICS: Record<string, Topic> = {
@@ -45,14 +45,13 @@ const real = createAi({ token: auth.accessToken })
 const calls: { name: string; ms: number; input: number; output: number }[] = []
 const ai: Ai = {
   async ask<T>(request: Ask<T>) {
-    const answer = await real.ask(request)
+    const answer = await real.ask(process.env.MODEL ? request : { ...request, effort: 'low' })
     calls.push({ name: request.name, ms: answer.ms, input: answer.inputTokens, output: answer.outputTokens })
     return answer
   },
 }
-const slug = process.env.MODEL ?? (await real.models())[0].slug
 const store = openStore(join(mkdtempSync(join(tmpdir(), 'novyte-live-')), 'lesson.db'))
-const lesson = createLesson({ store, ai, model: async () => slug })
+const lesson = createLesson({ store, ai, model: async () => testModel })
 
 /** `mistaken`: right answers for a wrong reason until taught. `lost`: wrong every time. `blank`: starts by not knowing. */
 async function student(name: string, kind: 'understands' | 'mistaken' | 'lost' | 'blank', notes = topic.notes) {
