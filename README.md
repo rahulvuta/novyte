@@ -4,7 +4,7 @@ A free, open-source desktop tutor that checks whether you understand, not just w
 
 Add your study material and Novyte teaches it, asks you to explain your answers, and picks the next step from what your explanation shows.
 
-**Status: early development.** There is no app to download yet. Working today: signing in with ChatGPT, and the fact verifier.
+**Status: early development.** There is no app to download yet. Working today: signing in with ChatGPT, the fact verifier, and the engine that chooses each next step.
 
 ## How it works
 
@@ -13,6 +13,13 @@ Add your study material and Novyte teaches it, asks you to explain your answers,
 - **It runs on your computer.** Your materials and progress will stay on your machine. The parts needed for a lesson are sent to OpenAI.
 
 Live lessons need an eligible paid ChatGPT plan. Novyte itself is free.
+
+## What the engine will and won't say
+
+- An idea is "verified" only after two different right answers without help, sound reasoning, and one question in a new setting. "Retained" also needs a right answer on a later day.
+- Being taught something never counts as knowing it.
+- The scoring weights are our own judgments, not values fitted to students.
+- `npm run simulate` runs 1,000 made-up students. If the AI misreads 16% of bad reasoning, 8 of 408 ideas a student doesn't know get called verified. If it misreads 43%, that rises to 77 of 491, so reading reasoning accurately matters most. This tests the engine, not whether anyone learns more.
 
 ## Development
 
