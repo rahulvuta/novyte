@@ -6,29 +6,31 @@ export type Course = { concepts: Concept[]; testAt?: number }
 
 /** Why each decision was made, in the words the student sees. */
 export const REASONS = {
-  timeUp: "That's your time. Here's what you showed today.",
-  allDone: "You've shown you understand everything here.",
-  closing: "Before you stop, let's see what stuck.",
+  timeUp: "That’s your time. Here’s what you showed today.",
+  allDone: "You’ve shown you understand everything here.",
+  closing: "Before you stop, let’s see what stuck.",
   unclearAnswer: 'I want to be sure I understood your thinking.',
-  askedForAnotherWay: "Let's come at it a different way.",
-  firstLook: "Let's see what you already know.",
+  askedForAnotherWay: "Let’s come at it a different way.",
+  firstLook: "Let’s see what you already know.",
   justTaught: 'Now try one yourself.',
-  misconception: "One idea is getting in the way. Let's look at that.",
-  notYet: "This one isn't solid yet, so let's work through it.",
-  switchMethod: "That way of teaching isn't helping, so let's try a different one.",
+  misconception: "One idea is getting in the way. Let’s look at that.",
+  notYet: "This one isn’t solid yet, so let’s work through it.",
+  switchMethod: "That way of teaching isn’t helping, so let’s try a different one.",
   prerequisite: 'This depends on something earlier. Going back will make it easier.',
   stuck: 'This one is being stubborn. Keep going, or come back to it another day?',
   slip: 'Your thinking was right and something small went wrong. Try another.',
-  repeatedSlip: "The same kind of slip came up twice, so let's go through the steps.",
+  repeatedSlip: "The same kind of slip came up twice, so let’s go through the steps.",
   neededHelp: 'You got there with a hint. Now try one without.',
   tryNewSetting: 'You have the idea. Can you use it somewhere new?',
   moreProof: 'Nearly there. One more to be sure.',
-  reviewDue: "It's been a while. Do you still remember this?",
+  reviewDue: "It’s been a while. Do you still remember this?",
 } as const
 export type Reason = keyof typeof REASONS
 
 export type Decision = { reason: Reason; conceptId?: string; /** Positions in the history this was based on. */ evidence: number[] } & (
-  | { move: 'finish' | 'followUp' | 'offerSetAside' }
+  | { move: 'finish' }
+  | { move: 'followUp' }
+  | { move: 'offerSetAside' }
   | { move: 'ask'; question: Question; hints: boolean }
   | { move: 'teach'; method: Method | 'repair'; situation: Situation; considered: Estimate[] }
 )
@@ -40,12 +42,23 @@ const REVIEW_SHARE = 0.2
 const MINUTES_PER_REVIEW = 2
 const STUCK_AFTER = 3
 
+const isAboutConcept = (e: Event): e is ConceptEvent => e.type !== 'sessionStarted' && e.type !== 'resumed'
+
+/** Minutes left in the latest session, not counting time the app was closed. */
+export function timeLeft(events: Event[], now: number): number {
+  const start = events.findLastIndex((e) => e.type === 'sessionStarted')
+  const session = events[start]
+  if (session?.type !== 'sessionStarted') return 0
+  const away = events.slice(start).reduce((sum, e) => sum + (e.type === 'resumed' ? e.away : 0), 0)
+  return session.minutes - (now - session.at - away) / MINUTE
+}
+
 export function decide(course: Course, events: Event[], now: number): Decision {
   const start = events.findLastIndex((e) => e.type === 'sessionStarted')
   const session = events[start]
   if (session?.type !== 'sessionStarted') throw new Error('decide() needs a started session')
-  const today = events.slice(start + 1) as ConceptEvent[]
-  const minutesLeft = session.minutes - (now - session.at) / MINUTE
+  const today = events.slice(start + 1).filter(isAboutConcept)
+  const minutesLeft = timeLeft(events, now)
 
   const read = (id: string) => readConcept(events, id, course.testAt)
   const setAside = (id: string) => today.some((e) => e.type === 'chose' && e.choice === 'setAside' && e.conceptId === id)
@@ -91,7 +104,7 @@ export function decide(course: Course, events: Event[], now: number): Decision {
     const conceptId = concept.id
     const { attempts, transferPassed } = read(conceptId)
     const latest = attempts.at(-1)
-    const lastEvent = events.findLast((e): e is ConceptEvent => e.type !== 'sessionStarted' && e.conceptId === conceptId)
+    const lastEvent = events.findLast((e): e is ConceptEvent => isAboutConcept(e) && e.conceptId === conceptId)
     const evidence = latest ? [latest.index] : []
     const ask = (question: Question, reason: Reason, hints = false): Decision => ({ move: 'ask', question, hints, conceptId, reason, evidence })
 
@@ -134,7 +147,7 @@ export function decide(course: Course, events: Event[], now: number): Decision {
 
     /** Working on something else, a new session, or choosing to keep going all start the count again. */
     function setbacksSinceArriving(): number {
-      const from = events.findLastIndex((e) => e.type === 'sessionStarted' || e.conceptId !== conceptId || (e.type === 'chose' && e.choice === 'keepGoing'))
+      const from = events.findLastIndex((e) => e.type === 'sessionStarted' || (isAboutConcept(e) && e.conceptId !== conceptId) || (e.type === 'chose' && e.choice === 'keepGoing'))
       return attempts.filter((a) => a.index > from && a.question !== 'probe' && a.setback).length
     }
   }

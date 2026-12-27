@@ -1,0 +1,321 @@
+// Runs a study session: the engine decides, ChatGPT writes and reads, and everything is saved before it is needed.
+import { randomUUID } from 'node:crypto'
+import { toLatex } from '../core/answers.ts'
+import { decide, REASONS, timeLeft, type Decision } from '../core/decide.ts'
+import { needsFollowUp, readConcept, type ConceptState, type Event, type Question, type Reasoning } from '../core/evidence.ts'
+import { summarize } from '../core/summary.ts'
+import { AiError, type Ai } from './ai.ts'
+import type { SavedCourse, SavedItem, Step, Store } from './store.ts'
+import { mapNotes } from './tasks/map-notes.ts'
+import { readAnswer } from './tasks/read-answer.ts'
+import { teach, type Lesson } from './tasks/teach.ts'
+import { writeQuestions } from './tasks/write-questions.ts'
+
+export type Action =
+  | { type: 'answer'; answer: string; why: string }
+  | { type: 'more'; text: string }
+  | { type: 'hint' }
+  | { type: 'read' }
+  | { type: 'anotherWay' }
+  | { type: 'setAside' }
+  | { type: 'keepGoing' }
+
+/** Everything the window may show. Answer keys stay out of it until the question is settled. */
+export type Screen = {
+  courseId: string
+  title: string
+  minutesLeft: number
+  path: { id: string; name: string; status: ConceptState['status']; current: boolean }[]
+  feedback?: { question: string; answer: 'right' | 'wrong' | 'blank'; yours: { answer: string; why: string }; words: string; reasoning: Reasoning; rightAnswer: string; why: string }
+  /** Missing while the next step still has to be written. */
+  step?: { id: string; reason: string; concept: string; draft: Step['draft'] } & (
+    | { kind: 'question'; purpose: Question; text: string; format: SavedItem['kind']; choices: string[]; hints: string[]; moreHints: boolean }
+    | { kind: 'followUp'; question: string; yours: { answer: string; why: string }; words: string; ask: string }
+    | { kind: 'lesson'; lesson: Lesson; notes: string }
+    | { kind: 'stuck' }
+    | { kind: 'finish'; shown: { name: string; reviewAt: number }[]; started: string[]; notYet: string[] }
+  )
+}
+
+const MIN_NOTES = 40
+const MAX_NOTES = 30_000
+const MAX_ANSWER = 4_000
+/** A longer silence than this means the app was closed or the computer slept. */
+const AWAY = 2 * 60_000
+
+export function createLesson({ store, ai, model, now = Date.now }: { store: Store; ai: Ai; model: () => Promise<string>; now?: () => number }) {
+  const queues = new Map<string, Promise<unknown>>()
+  const writing = new Map<string, Promise<void>>()
+
+  /** One thing at a time per course, so a double click can't count twice. */
+  function inTurn<T>(courseId: string, work: () => Promise<T>): Promise<T> {
+    const run = (queues.get(courseId) ?? Promise.resolve()).then(work, work)
+    queues.set(courseId, run)
+    return run
+  }
+
+  async function create(notes: string, minutes: number): Promise<Screen> {
+    const source = notes.trim()
+    if (source.length < MIN_NOTES) throw new Error('Paste a little more. A paragraph or two is enough.')
+    if (source.length > MAX_NOTES) throw new Error('That is a lot of notes. Paste one topic at a time.')
+    const { title, subject, concepts } = await mapNotes(ai, await model(), source)
+    if (!concepts.length) throw new Error("We couldn't find an idea to teach in that. Try notes that explain something.")
+    // shortcut: no idea is marked as drawable, so the visual method is never picked, until the workspace can draw.
+    const id = store.addCourse({ title, notes: source, concepts: concepts.map((c) => ({ ...c, subject, visual: false })) }, now())
+    return start(id, minutes)
+  }
+
+  function start(courseId: string, minutes: number): Promise<Screen> {
+    return inTurn(courseId, async () => {
+      touch(courseId)
+      const step = store.step(courseId)
+      if (!store.events(courseId).length || step?.kind === 'finish') {
+        store.together(() => {
+          store.addEvent(courseId, { type: 'sessionStarted', at: now(), minutes })
+          store.setStep(courseId, undefined)
+          store.see(courseId, now())
+        })
+      }
+      return show(courseId)
+    })
+  }
+
+  /** Picks up exactly where things were: marks a waiting answer, then writes the next step if there is none. */
+  function next(courseId: string): Promise<Screen> {
+    return inTurn(courseId, async () => {
+      touch(courseId)
+      const waiting = store.step(courseId)
+      if (waiting?.submitted) await mark(courseId, waiting)
+      if (!store.step(courseId)) await prepare(courseId, decision(courseId))
+      return show(courseId)
+    })
+  }
+
+  function act(courseId: string, stepId: string, action: Action): Promise<Screen> {
+    return inTurn(courseId, async () => {
+      touch(courseId)
+      const step = store.step(courseId)
+      if (!step || step.id !== stepId) return show(courseId)
+      const at = now()
+      const clip = (text: string) => text.slice(0, MAX_ANSWER)
+
+      if (action.type === 'hint' && step.kind === 'question' && step.hintsAllowed) {
+        const { hints } = store.item(step.itemId)
+        store.setStep(courseId, { ...step, hintsShown: Math.min(step.hintsShown + 1, hints.length) })
+        return show(courseId)
+      }
+      if ((action.type === 'answer' && step.kind === 'question') || (action.type === 'more' && step.kind === 'followUp')) {
+        const said = action.type === 'answer' ? { answer: clip(action.answer), why: clip(action.why) } : { answer: clip(action.text), why: '' }
+        const submitted = { ...step, draft: said, submitted: { at, ...said } }
+        store.setStep(courseId, submitted)
+        await mark(courseId, submitted)
+      } else if (step.kind === 'lesson' && (action.type === 'read' || action.type === 'anotherWay')) {
+        const { method, situation } = step
+        const conceptId = step.conceptId!
+        const { type } = action
+        store.together(() => {
+          store.addEvent(courseId, { type: 'taught', at, conceptId, method, situation })
+          if (type === 'anotherWay') store.addEvent(courseId, { type: 'chose', at, conceptId, choice: 'anotherWay' })
+          store.setStep(courseId, undefined)
+        })
+      } else if (step.kind === 'stuck' && (action.type === 'setAside' || action.type === 'keepGoing')) {
+        const choice = action.type
+        store.together(() => {
+          store.addEvent(courseId, { type: 'chose', at, conceptId: step.conceptId!, choice })
+          store.setStep(courseId, undefined)
+        })
+      } else {
+        return show(courseId)
+      }
+
+      // Show the result now. Only make the student wait when something has to be written.
+      const then = decision(courseId)
+      if (then.move !== 'teach' && (then.move !== 'ask' || store.unused(then.conceptId!, then.question))) await prepare(courseId, then)
+      return show(courseId)
+    })
+  }
+
+  function draft(courseId: string, stepId: string, written: Step['draft']) {
+    touch(courseId)
+    const step = store.step(courseId)
+    if (step?.id !== stepId) return
+    const draft = { answer: written.answer.slice(0, MAX_ANSWER), why: written.why.slice(0, MAX_ANSWER) }
+    // Changing an answer that could not be marked takes it back.
+    const same = step.submitted?.answer === draft.answer && step.submitted.why === draft.why
+    store.setStep(courseId, { ...step, draft, submitted: same ? step.submitted : undefined })
+  }
+
+  /** Call often. A gap since the last call is time away, which must not use up the session. */
+  function touch(courseId: string) {
+    const [at, before] = [now(), store.seenAt(courseId)]
+    const step = store.step(courseId)
+    store.together(() => {
+      if (at - before > AWAY && step?.kind !== 'finish' && store.events(courseId).length) store.addEvent(courseId, { type: 'resumed', at, away: at - before })
+      store.see(courseId, at)
+    })
+  }
+
+  const decision = (courseId: string): Decision => decide(store.course(courseId), store.events(courseId), now())
+
+  async function mark(courseId: string, step: Step) {
+    if ((step.kind !== 'question' && step.kind !== 'followUp') || !step.submitted) return
+    const item = store.item(step.itemId)
+    const { at, answer, why } = step.submitted
+    const about = { at, conceptId: item.conceptId, itemId: item.id }
+
+    if (step.kind === 'question') {
+      const reading = await readAnswer(ai, await model(), item, { answer, why })
+      store.together(() => {
+        store.saveResponse(item.id, { answer, why, words: reading.words, followUp: reading.followUp })
+        store.addEvent(courseId, {
+          ...about,
+          type: 'answered',
+          question: item.question,
+          format: item.kind === 'choice' ? 'choice' : 'typed',
+          answer: reading.answer,
+          reasoning: reading.reasoning,
+          sure: reading.sure,
+          hints: step.hintsShown,
+        })
+        store.setStep(courseId, undefined)
+      })
+      return
+    }
+    const first = item.response!
+    // Saying nothing more is not a mistaken idea. It just leaves the reasoning unknown.
+    const reading = answer.trim()
+      ? await readAnswer(ai, await model(), item, { answer: first.answer, why: first.why, more: answer }, first.followUp)
+      : { reasoning: 'unclear' as const, sure: true, words: '' }
+    store.together(() => {
+      store.saveResponse(item.id, { ...first, more: answer, words: reading.words || first.words })
+      store.addEvent(courseId, { ...about, type: 'followedUp', reasoning: reading.reasoning, sure: reading.sure })
+      store.setStep(courseId, undefined)
+    })
+  }
+
+  async function prepare(courseId: string, next: Decision) {
+    const base = { id: randomUUID(), reason: next.reason, conceptId: next.conceptId, draft: { answer: '', why: '' } }
+    if (next.move === 'finish') return store.setStep(courseId, { ...base, kind: 'finish' })
+    if (next.move === 'offerSetAside') return store.setStep(courseId, { ...base, kind: 'stuck' })
+
+    const concept = store.course(courseId).concepts.find((c) => c.id === next.conceptId)!
+    if (next.move === 'followUp') {
+      const itemId = (store.events(courseId)[next.evidence[0]] as Extract<Event, { type: 'answered' }>).itemId
+      return store.setStep(courseId, { ...base, kind: 'followUp', itemId, hintsAllowed: false, hintsShown: 0 })
+    }
+    if (next.move === 'teach') {
+      const last = store.events(courseId).findLast((e) => e.type === 'answered' && e.conceptId === concept.id)
+      const item = last?.type === 'answered' ? store.item(last.itemId) : undefined
+      const lesson = await teach(ai, await model(), {
+        concept,
+        method: next.method,
+        situation: next.situation,
+        student: item?.response && { question: item.text, answer: item.response.answer, why: [item.response.why, item.response.more].filter(Boolean).join('\n') },
+      })
+      return store.setStep(courseId, { ...base, kind: 'lesson', lesson, method: next.method, situation: next.situation })
+    }
+    await stock(courseId, concept.id, next.question)
+    const item = store.unused(concept.id, next.question)
+    if (!item) throw new AiError('bad_output', "ChatGPT's questions didn't pass our checks.")
+    store.together(() => {
+      store.markAsked(item.id)
+      store.setStep(courseId, { ...base, kind: 'question', itemId: item.id, hintsAllowed: next.hints, hintsShown: 0 })
+    })
+  }
+
+  /** Makes sure a checked question of this kind is waiting, trying twice. */
+  async function stock(courseId: string, conceptId: string, question: Question) {
+    const underway = writing.get(`${conceptId} ${question}`)
+    if (underway) await underway.catch(() => {})
+    for (let tries = 0; tries < 2 && !store.unused(conceptId, question); tries++) await write(courseId, conceptId, [question])
+  }
+
+  function write(courseId: string, conceptId: string, wanted: Question[]): Promise<void> {
+    const { concepts } = store.course(courseId)
+    const keys = wanted.map((question) => `${conceptId} ${question}`)
+    const job = (async () => {
+      const earlier = concepts.flatMap((c) => store.items(c.id)).map((i) => i.text)
+      const items = await writeQuestions(ai, await model(), concepts.find((c) => c.id === conceptId)!, wanted, earlier)
+      store.together(() => store.addItems(courseId, conceptId, items))
+    })().finally(() => keys.forEach((key) => writing.delete(key)))
+    keys.forEach((key) => writing.set(key, job))
+    return job
+  }
+
+  /** Writes likely next questions while the student is busy with this step. Never fails out loud: next() will try again. */
+  async function getAhead(courseId: string) {
+    const step = store.step(courseId)
+    if (step?.kind !== 'lesson' && step?.kind !== 'question') return
+    const conceptId = step.conceptId!
+    const missing = (['check', 'transfer', ...(step.kind === 'lesson' ? ['recall' as const] : [])] as const).filter(
+      (question) => !store.unused(conceptId, question) && !writing.has(`${conceptId} ${question}`),
+    )
+    const jobs = missing.length ? [write(courseId, conceptId, missing)] : []
+    // What would come next if this idea were finished?
+    const after = decide(store.course(courseId), [...store.events(courseId), { type: 'chose', at: now(), conceptId, choice: 'setAside' }], now())
+    if (after.move === 'ask' && after.conceptId) jobs.push(stock(courseId, after.conceptId, after.question))
+    await Promise.allSettled(jobs)
+  }
+
+  function show(courseId: string): Screen {
+    const course = store.course(courseId)
+    const events = store.events(courseId)
+    const step = store.step(courseId)
+    const name = (id?: string) => course.concepts.find((c) => c.id === id)?.name ?? ''
+    return {
+      courseId,
+      title: course.title,
+      minutesLeft: Math.max(0, Math.round(timeLeft(events, now()))),
+      path: course.concepts.map((c) => ({ id: c.id, name: c.name, status: readConcept(events, c.id).status, current: c.id === step?.conceptId })),
+      feedback: step?.kind === 'followUp' ? undefined : feedback(events),
+      step: step && { id: step.id, reason: REASONS[step.reason], concept: name(step.conceptId), draft: step.draft, ...details(step, course, events) },
+    }
+  }
+
+  function details(step: Step, course: SavedCourse, events: Event[]) {
+    const name = (id: string) => course.concepts.find((c) => c.id === id)!.name
+    if (step.kind === 'question') {
+      const item = store.item(step.itemId)
+      return {
+        kind: 'question' as const,
+        purpose: item.question,
+        text: item.text,
+        format: item.kind,
+        choices: item.choices,
+        hints: item.hints.slice(0, step.hintsShown),
+        moreHints: step.hintsAllowed && step.hintsShown < item.hints.length,
+      }
+    }
+    if (step.kind === 'followUp') {
+      const item = store.item(step.itemId)
+      const { answer, why, words, followUp } = item.response!
+      return { kind: 'followUp' as const, question: item.text, yours: { answer, why }, words, ask: followUp }
+    }
+    if (step.kind === 'lesson') return { kind: 'lesson' as const, lesson: step.lesson, notes: course.concepts.find((c) => c.id === step.conceptId)!.quote }
+    if (step.kind === 'stuck') return { kind: 'stuck' as const }
+    const { shown, started, notYet } = summarize(course, events)
+    return { kind: 'finish' as const, shown: shown.map((s) => ({ name: name(s.conceptId), reviewAt: s.reviewAt })), started: started.map(name), notYet: notYet.map(name) }
+  }
+
+  /** The result of the answer just given, once there is nothing left to ask about it. */
+  function feedback(events: Event[]): Screen['feedback'] {
+    const last = events.findLast((e) => e.type !== 'resumed')
+    if (last?.type !== 'answered' && last?.type !== 'followedUp') return undefined
+    const attempt = readConcept(events, last.conceptId).attempts.findLast((a) => a.itemId === last.itemId)
+    const item = store.item(last.itemId)
+    if (!attempt || !item.response || needsFollowUp(attempt)) return undefined
+    const { answer, why, more, words } = item.response
+    const maths = item.kind === 'maths' ? toLatex(item.answer) : undefined
+    return {
+      question: item.text,
+      answer: attempt.answer,
+      yours: { answer, why: [why, more].filter(Boolean).join('\n') },
+      words,
+      reasoning: attempt.reasoning,
+      rightAnswer: maths ? `$${maths}$` : item.answer,
+      why: item.why,
+    }
+  }
+
+  return { create, start, next, act, draft, touch, getAhead }
+}

@@ -24,6 +24,7 @@ function history(...parts: Part[]): Event[] {
       taught: { method: 'workedExample', situation: 'newIdea' },
       chose: {},
       sessionStarted: {},
+      resumed: {},
     }[type]
     return { conceptId: 'a', ...defaults, ...part, type, at } as Event
   })]

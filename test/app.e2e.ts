@@ -1,0 +1,196 @@
+// The real app against a pretend ChatGPT, including being killed halfway through a question. Run: npm run test:app
+// Set SHOTS=<folder> to save a picture of every screen, wide and narrow.
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { _electron, type ElectronApplication, type Page } from 'playwright'
+
+const NOTES = 'To use integration by parts, choose u to be the factor that becomes simpler when you differentiate it. For the integral of x e^x, choose u = x, because its derivative is 1.'
+const { publicKey, privateKey } = await generateKeyPair('RS256')
+const data = mkdtempSync(join(tmpdir(), 'novyte-app-'))
+let base = ''
+let nonce = ''
+let flawed = true
+let down = false
+
+const TEXT: Record<string, string> = {
+  probe: 'Find $\\int x\\cos x\\,dx$.',
+  check: 'Find $\\int \\cos(x)\\,x\\,dx$. Notice the order the factors are written in.',
+  transfer: 'A pump moves $t\\cos t$ litres per minute. Write a formula for the total it has moved after $t$ minutes, up to a constant.',
+  recall: 'Find $\\int x\\cos x\\,dx$ from memory.',
+}
+const replies: Record<string, (input: any) => object> = {
+  map_notes: () => ({
+    title: 'Integration by parts',
+    subject: 'calculus',
+    concepts: [
+      { id: 'c1', name: 'Choosing u and dv', goal: 'Choose u and dv so the new integral is simpler.', importance: 5, needs: [], quote: 'choose u to be the factor that becomes simpler when you differentiate it' },
+    ],
+  }),
+  questions: ({ write }) => ({
+    questions: write.map((question: string) => ({
+      question, text: TEXT[question], kind: 'maths', choices: [], answer: 'x*sin(x) + cos(x) + C',
+      why: 'Taking $u=x$ and $dv=\\cos x\\,dx$ leaves $\\int \\sin x\\,dx$, which has no product in it.',
+      wrongIdeas: [], hints: ['Which factor gets simpler when you differentiate it?', 'Try $u = x$.'],
+    })),
+  }),
+  solve: (questions) => ({ answers: questions.map(({ id }: any) => ({ id, working: '', answer: 'x sin x + cos x + C' })) }),
+  fact_check: ({ statements }) => ({ verdicts: statements.map(({ id, quote }: any) => ({ id, working: '', verdict: 'supported', quoteSaysThis: quote ? true : null, correction: null })) }),
+  reading: () => ({ thinking: '', answerIsRight: true, reasoning: flawed ? 'flawed' : 'sound', studentWords: flawed ? 'it’s written first' : 'x gets simpler', confident: true, followUp: 'What would you pick for $u$ if it were written $\\int \\cos(x)\\,x\\,dx$ instead?' }),
+  lesson: () => ({
+    title: 'What makes a good $u$',
+    parts: [
+      { text: 'Picking whatever is written first feels natural, and here it happened to work. But $x\\cos x$ and $\\cos(x)\\,x$ are the same thing, so the order can’t be what matters.', quote: null },
+      { text: 'Take $u=\\cos x$ and $dv=x\\,dx$. The new integral contains $\\frac{x^2}{2}\\sin x$, which is harder than where you started.', quote: null },
+      { text: 'Choose $u$ to be the factor that becomes simpler when you differentiate it.', quote: 'choose u to be the factor that becomes simpler when you differentiate it' },
+    ],
+  }),
+}
+
+const server = createServer(async (req, res) => {
+  let raw = ''
+  for await (const chunk of req) raw += chunk
+  const json = (body: object, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  if (req.url === '/.well-known/jwks.json') return json({ keys: [{ ...(await exportJWK(publicKey)), alg: 'RS256', kid: 'k' }] })
+  if (req.url === '/api/accounts/oauth/token') {
+    const id_token = await new SignJWT({ nonce, email: 'student@example.com' })
+      .setProtectedHeader({ alg: 'RS256', kid: 'k' }).setIssuer(base).setAudience(new URLSearchParams(raw).get('client_id')!).setSubject('user-1').setExpirationTime('1h').sign(privateKey)
+    return json({ access_token: 'a', refresh_token: 'r', id_token, expires_in: 3600, scope: 'openid resource.invoke chatgpt.tokens.use.direct' })
+  }
+  if (req.url === '/models') return json({ models: [{ slug: 'pretend', visibility: 'list' }] })
+  if (req.url !== '/responses') return res.writeHead(404).end()
+  if (down) return json({ error: { message: 'down' } }, 503)
+  const body = JSON.parse(raw)
+  const { name } = body.text.format
+  const input = body.input[0].content
+  const reply = replies[name](name === 'map_notes' ? input : JSON.parse(input))
+  if (name === 'lesson') await new Promise((r) => setTimeout(r, 1500))
+  res.writeHead(200, { 'content-type': 'text/event-stream' })
+  for (const event of [{ type: 'response.output_text.delta', delta: JSON.stringify(reply) }, { type: 'response.completed', response: { usage: { input_tokens: 1, output_tokens: 1 } } }]) {
+    res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+  }
+  res.end()
+})
+
+let app: ElectronApplication
+let page: Page
+const problems: string[] = []
+
+async function launch() {
+  app = await _electron.launch({ args: ['.'], env: { ...process.env, NOVYTE_TEST_SERVER: base, NOVYTE_TEST_DATA: data } as Record<string, string> })
+  page = await app.firstWindow()
+  page.setDefaultTimeout(10_000)
+  page.on('pageerror', (error) => problems.push(String(error)))
+  page.on('console', (message) => message.type() === 'error' && problems.push(message.text()))
+}
+const button = (name: string) => page.getByRole('button', { name })
+let shots = 0
+async function shot(name: string, settle = 900) {
+  if (!process.env.SHOTS) return
+  shots++
+  for (const [size, width, height] of [['wide', 1180, 800], ['narrow', 420, 800]] as const) {
+    await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), [width, height])
+    await page.waitForTimeout(settle)
+    await page.screenshot({ path: join(process.env.SHOTS, `${String(shots).padStart(2, '0')}-${name}-${size}.png`), fullPage: size === 'narrow' })
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    assert.ok(sideways <= 0, `${name} scrolls sideways by ${sideways}px when ${size}`)
+  }
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1180, 800))
+}
+
+before(async () => {
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+})
+after(async () => {
+  await app?.close().catch(() => {})
+  server.close()
+  rmSync(data, { recursive: true, force: true })
+})
+
+test('sign in, start, get killed mid-question, come back, and finish', { timeout: 90_000 }, async () => {
+  await launch()
+  await button('Continue with ChatGPT').waitFor()
+  await shot('welcome')
+
+  // Stands in for the browser: approves straight away.
+  await app.evaluate(({ shell }) => {
+    shell.openExternal = async (href: string) => {
+      const asked = new URL(href).searchParams
+      const back = new URL(asked.get('redirect_uri')!)
+      back.search = new URLSearchParams({ code: 'c', state: asked.get('state')!, client_id: 'oaiapp_1' }).toString()
+      ;(globalThis as any).nonce = asked.get('nonce')
+      setTimeout(() => void fetch(back), 300)
+    }
+  })
+  await button('Continue with ChatGPT').click()
+  nonce = await app.evaluate(async () => {
+    while (!(globalThis as any).nonce) await new Promise((r) => setTimeout(r, 20))
+    return (globalThis as any).nonce as string
+  })
+  await page.getByLabel('What are you studying?').fill(NOTES)
+  assert.ok(!readFileSync(join(data, 'account'), 'latin1').includes('student@example.com'), 'the saved login is encrypted')
+  await shot('home')
+  await button('Start studying').click()
+
+  const answer = () => page.getByLabel(/Your answer/)
+  const why = () => page.getByLabel('How did you get there?')
+  await answer().fill('x sin x + cos x + C')
+  await why().fill("u = x, because it's written first")
+  await page.waitForTimeout(600)
+  await shot('question')
+  app.process().kill('SIGKILL')
+  await app.waitForEvent('close')
+
+  await launch()
+  await button('Integration by parts').click()
+  await answer().waitFor()
+  assert.equal(await answer().inputValue(), 'x sin x + cos x + C')
+  assert.equal(await why().inputValue(), "u = x, because it's written first")
+
+  down = true
+  await button('Check my answer').click()
+  await page.getByRole('alert').waitFor()
+  await shot('chatgpt-down')
+  down = false
+  await button('Try again').click()
+
+  await page.getByLabel('Your reply').fill('Still x, it was the first letter')
+  assert.equal(await page.locator('mark').innerText(), "it's written first")
+  await shot('follow-up')
+  await button('Reply').click()
+  await page.getByText('Right answer, but this reason won’t always work.').waitFor()
+  await page.getByRole('status').waitFor()
+  if (process.env.SHOTS) await page.waitForTimeout(600)
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'between.png') })
+
+  await button('Try one myself').waitFor()
+  await shot('lesson')
+  flawed = false
+  await button('Try one myself').click()
+  await button('Give me a hint').waitFor()
+  await answer().fill('x cos x')
+  await why().fill('x gets simpler')
+  await button('Give me a hint').click()
+  await page.getByText('Which factor gets simpler').waitFor()
+  await shot('hint')
+  await answer().fill('x sin x + cos x')
+  for (let i = 0; i < 4 && !(await button('Done').isVisible()); i++) {
+    await button('Check my answer').click()
+    await page.locator('.feedback').waitFor()
+    await page.locator('form, .shown').first().waitFor()
+    if (await button('Done').isVisible()) break
+    if (i === 0) await shot('next-question')
+    await answer().fill('x sin x + cos x + C')
+    await why().fill('x gets simpler')
+  }
+  await button('Done').waitFor()
+  assert.match(await page.locator('.shown').innerText(), /Choosing u and dv/)
+  await shot('finish')
+  assert.deepEqual(problems, [])
+})

@@ -24,8 +24,10 @@ export type Answered = {
 /** A second look at the reasoning behind one answer. The latest one wins, so a student can also rephrase. */
 export type FollowedUp = { type: 'followedUp'; at: number; conceptId: string; itemId: string; reasoning: Reasoning; sure: boolean }
 export type Chose = { type: 'chose'; at: number; conceptId: string; choice: 'anotherWay' | 'setAside' | 'keepGoing' }
-export type Event = SessionStarted | Taught | Answered | FollowedUp | Chose
-export type ConceptEvent = Exclude<Event, SessionStarted>
+/** The app was closed for a while; that time does not count against the session. */
+export type Resumed = { type: 'resumed'; at: number; away: number }
+export type Event = SessionStarted | Resumed | Taught | Answered | FollowedUp | Chose
+export type ConceptEvent = Exclude<Event, SessionStarted | Resumed>
 
 export type Attempt = Answered & {
   index: number
@@ -76,7 +78,7 @@ export function readConcept(events: Event[], conceptId: string, testAt?: number)
   const steps: (Attempt | Taught)[] = []
 
   events.forEach((event, index) => {
-    if (event.type === 'sessionStarted' || event.conceptId !== conceptId) return
+    if (event.type === 'sessionStarted' || event.type === 'resumed' || event.conceptId !== conceptId) return
     if (event.type === 'taught') {
       taught = event
       steps.push(event)

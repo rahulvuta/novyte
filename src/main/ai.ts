@@ -92,6 +92,8 @@ export function createAi({ token, baseURL = 'https://api.openai.com/v1' }: { tok
   return { models, ask }
 }
 
+export type Ai = Pick<ReturnType<typeof createAi>, 'ask'>
+
 function parse<T>(schema: z.ZodType<T>, text: string) {
   try {
     return schema.safeParse(JSON.parse(text))

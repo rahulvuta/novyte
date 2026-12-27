@@ -1,0 +1,97 @@
+import '@fontsource-variable/atkinson-hyperlegible-next'
+import '@fontsource-variable/literata/opsz.css'
+import 'katex/dist/katex.min.css'
+import './style.css'
+import { StrictMode, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import type { Args, Bridge, Home as HomeData, Name, Reply } from '../main/bridge.ts'
+import type { Action, Screen } from '../main/lesson.ts'
+import { Home, Welcome } from './home.tsx'
+import { Workspace } from './workspace.tsx'
+
+declare global {
+  interface Window {
+    novyte: Bridge
+  }
+}
+export type Problem = { kind: string; message: string }
+
+/** Moves shared parts between screens instead of cutting, where the system allows motion. */
+function swap(update: () => void) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) update()
+  else document.startViewTransition(() => flushSync(update))
+}
+
+function App() {
+  const [home, setHome] = useState<HomeData>()
+  const [screen, setScreen] = useState<Screen>()
+  const [problem, setProblem] = useState<Problem>()
+  const [busy, setBusy] = useState<Name>()
+  const working = useRef(false)
+
+  async function call<N extends Name>(name: N, ...args: Args<N>): Promise<Reply<N> | undefined> {
+    if (working.current) return undefined
+    working.current = true
+    setBusy(name)
+    setProblem(undefined)
+    const reply = await window.novyte(name, ...args)
+    working.current = false
+    setBusy(undefined)
+    if (!reply.ok) setProblem(reply)
+    return reply
+  }
+
+  async function goHome(name: 'home' | 'signIn' | 'signOut' = 'home') {
+    const reply = await call(name)
+    if (reply?.ok) swap(() => (setHome(reply.value), setScreen(undefined)))
+  }
+
+  /** Shows a result as soon as it exists, then fetches the next step if it still has to be written. */
+  async function study(name: 'create' | 'start' | 'next' | 'act', ...args: Args<typeof name>) {
+    let reply = await call(name, ...args)
+    while (reply?.ok) {
+      const { value } = reply
+      swap(() => setScreen(value))
+      if (value.step) return
+      reply = await call('next', value.courseId)
+    }
+  }
+
+  useEffect(() => void goHome(), [])
+
+  if (screen) {
+    return (
+      <Workspace
+        screen={screen}
+        busy={busy}
+        problem={problem}
+        act={(action: Action) => screen.step && study('act', screen.courseId, screen.step.id, action)}
+        draft={(draft) => screen.step && void window.novyte('draft', screen.courseId, screen.step.id, draft)}
+        retry={() => study('next', screen.courseId)}
+        reconnect={async () => (await call('signIn'))?.ok && study('next', screen.courseId)}
+        again={() => study('start', screen.courseId, 35)}
+        leave={() => goHome()}
+      />
+    )
+  }
+  if (!home) return null
+  if (!home.signedIn) return <Welcome busy={busy === 'signIn'} problem={problem} signIn={() => goHome('signIn')} />
+  return (
+    <Home
+      home={home}
+      busy={busy === 'create' || busy === 'start' || busy === 'next'}
+      problem={problem}
+      create={(notes, minutes) => study('create', notes, minutes)}
+      open={(courseId) => study('start', courseId, 35)}
+      signIn={() => goHome('signIn')}
+      signOut={() => goHome('signOut')}
+    />
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)

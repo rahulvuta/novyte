@@ -31,8 +31,13 @@ export function rule(claims: Claim[], verdicts: Verdict[], notes: string): Rulin
 }
 
 export function quoteIsReal(quote: string, notes: string): boolean {
-  const wanted = normalize(quote)
-  return wanted.length >= MIN_QUOTE && normalize(notes).includes(wanted)
+  return normalize(quote).length >= MIN_QUOTE && saidIn(quote, notes)
+}
+
+/** Whether these exact words appear, however short. */
+export function saidIn(words: string, text: string): boolean {
+  const wanted = normalize(words)
+  return wanted !== '' && normalize(text).includes(wanted)
 }
 
 // PDF text differs from what a person sees: ligatures, curly quotes, words split across lines.

@@ -1,0 +1,156 @@
+/* White is only ever the student's own words. Everything the tutor says sits on the field. */
+:root {
+  --field: #f1f5f3;
+  --ink: #14211d;
+  --soft: #4c5d57;
+  --line: #c3d0ca;
+  --spruce: #0f5c4a;
+  --highlight: #ffe14d;
+  --plum: #a3215f;
+  --theirs: 'Atkinson Hyperlegible Next Variable', sans-serif;
+  --tutor: 'Literata Variable', serif;
+  color-scheme: light;
+  font: 1.0625rem/1.55 var(--theirs);
+  color: var(--ink);
+  background: var(--field);
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+h1, h2, p, ul, ol, blockquote, figure, fieldset { margin: 0; padding: 0; border: 0; }
+h1, h2 { font-family: var(--tutor); font-weight: 500; text-wrap: balance; }
+h1 { font-size: 1.7rem; line-height: 1.4; letter-spacing: -0.01em; }
+h1:focus { outline: none; }
+h2 { font-size: 1.2rem; line-height: 1.4; }
+p { text-wrap: pretty; }
+small { font: 0.9rem/1.4 var(--theirs); color: var(--soft); }
+ul, ol { list-style: none; }
+:focus-visible { outline: 3px solid var(--spruce); outline-offset: 3px; }
+
+button { font: 600 1rem/1.2 var(--theirs); min-height: 2.75rem; padding: 0.6rem 1.1rem; border: 1.5px solid var(--line); border-radius: 0.6rem; background: none; color: var(--ink); cursor: pointer; transition: transform 90ms ease-out, background-color 140ms ease-out, border-color 140ms ease-out; }
+button:hover:enabled { border-color: var(--spruce); }
+button:active:enabled { transform: scale(0.97); }
+button:disabled { cursor: default; color: var(--soft); }
+.primary { background: var(--spruce); border-color: var(--spruce); color: #fff; }
+.primary:hover:enabled { background: #0a4537; }
+.primary:disabled { background: #d5e0db; border-color: #d5e0db; color: var(--soft); }
+.link { min-height: 2.75rem; padding: 0 0.25rem; border: 0; font-weight: 400; color: var(--spruce); text-decoration: underline; text-underline-offset: 0.2em; }
+
+.sheet { width: 100%; background: #fff; border: 1.5px solid var(--line); border-radius: 0.6rem; padding: 0.8rem 1rem; font: 1.125rem/1.5 var(--theirs); color: var(--ink); }
+textarea.sheet { display: block; resize: vertical; field-sizing: content; min-height: 5rem; max-height: 50vh; }
+.sheet::placeholder { color: var(--soft); }
+.sheet:focus { outline: 3px solid var(--spruce); outline-offset: -1.5px; }
+
+mark { color: inherit; padding: 0.05em 0.1em; margin: 0 -0.1em; background: linear-gradient(var(--highlight), var(--highlight)) no-repeat 0 0 / 100% 100%; box-decoration-break: clone; animation: sweep 520ms 180ms cubic-bezier(0.3, 0, 0.2, 1) backwards; }
+mark.flawed { text-decoration: underline wavy var(--plum) 1.5px; text-underline-offset: 0.28em; }
+@keyframes sweep { from { background-size: 0 100%; } }
+
+/* The top strip is also what you drag the window by. */
+header { -webkit-app-region: drag; display: flex; align-items: end; gap: 1.75rem; padding: 0.9rem 2rem 0 5.75rem; }
+header .link, .time { min-height: 0; padding: 0 0 0.75rem; line-height: 1.55; }
+header button { -webkit-app-region: no-drag; }
+.time { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--soft); }
+.path { flex: 1; min-width: 0; display: flex; gap: 0.5rem; }
+.path li { flex: 1; min-width: 0; padding-bottom: 0.6rem; border-bottom: 4px solid var(--line); line-height: 1.3; transition: flex-grow 350ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 250ms ease-out; }
+.path li span, .path li small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path li span { color: var(--soft); font-size: 0.95rem; }
+.path .current { flex-grow: 2.2; border-color: var(--ink); }
+.path .current span { color: var(--ink); font-weight: 600; }
+.path .verified, .path .retained { border-color: var(--spruce); }
+
+.work { display: grid; grid-template-columns: minmax(0, 41rem) minmax(15rem, 21rem); justify-content: space-between; align-items: start; gap: 3rem clamp(2.5rem, 6vw, 6rem); max-width: 78rem; padding: clamp(2rem, 8vh, 5rem) clamp(1.5rem, 5vw, 5.75rem) 4rem; margin: 0 auto; }
+.reason { color: var(--spruce); font-weight: 600; margin-bottom: 0.9rem; }
+.step { view-transition-name: step; }
+.step form, .step article { display: grid; gap: 1.5rem; }
+.step h2 { margin: 2rem 0 0.4rem; }
+.step > .actions { margin-top: 2.25rem; }
+.field { display: grid; gap: 0.45rem; }
+.field > span { font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; }
+.asked { font-family: var(--tutor); color: var(--soft); }
+
+.choices { display: grid; gap: 0.25rem; margin: 0 -0.9rem; }
+.choices label { display: flex; gap: 0.85rem; align-items: baseline; padding: 0.7rem 0.9rem; border-radius: 0.6rem; font-family: var(--tutor); font-size: 1.125rem; cursor: pointer; }
+.choices label:hover { background: #e4ece8; }
+.choices label:has(:checked) { background: #fff; box-shadow: inset 0 0 0 1.5px var(--spruce); }
+input[type='radio'] { accent-color: var(--spruce); width: 1.1rem; height: 1.1rem; flex: none; translate: 0 0.15rem; }
+.choices input:focus-visible { outline: none; }
+.choices label:has(:focus-visible) { outline: 3px solid var(--spruce); outline-offset: 2px; }
+
+.hints { display: grid; gap: 0.6rem; padding-left: 1.1rem; list-style: disc; font-family: var(--tutor); }
+.hints li { animation: arrive 220ms ease-out backwards; }
+@keyframes arrive { from { opacity: 0; transform: translateY(-0.4rem); } }
+
+.parts { display: grid; gap: 1.35rem; font: 1.2rem/1.65 var(--tutor); }
+.parts small { display: block; margin-top: 0.3rem; }
+.caution { padding: 0.9rem 1.1rem; border-radius: 0.6rem; background: #f6e3ec; }
+summary { min-height: 2.75rem; display: flex; align-items: center; color: var(--spruce); text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+details p { font-family: var(--tutor); color: var(--soft); }
+
+.feedback { view-transition-name: feedback; display: grid; gap: 0.9rem; font-size: 1rem; }
+.feedback > p:not(.asked) { font-family: var(--tutor); }
+.feedback .asked { font-size: 0.95rem; }
+.yours { display: grid; gap: 0.5rem; overflow-wrap: anywhere; white-space: pre-line; }
+.feedback .yours { font-size: 1.0625rem; }
+
+/* Between steps the student's own answer takes the whole page, then moves aside. */
+.between { grid-template-columns: minmax(0, 41rem); justify-content: start; }
+.between .step:empty { display: none; }
+.between .feedback { font-size: 1.125rem; gap: 1.25rem; }
+.between .feedback h2 { font-size: 2.1rem; letter-spacing: -0.015em; line-height: 1.25; }
+.between .feedback .yours { font-size: 1.35rem; padding: 1.2rem 1.4rem; }
+.waiting { color: var(--soft); animation: breathe 1.8s ease-in-out infinite alternate; }
+@keyframes breathe { to { opacity: 0.55; } }
+
+.shown { display: grid; gap: 1.1rem; margin-top: 1.5rem; font: 1.3rem/1.4 var(--tutor); }
+.shown small { display: block; }
+
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; margin-top: 1.5rem; padding: 0.9rem 1.1rem; border-radius: 0.6rem; background: #f6e3ec; }
+.notice p { flex: 1 1 16rem; }
+.fine { font-size: 0.95rem; color: var(--soft); }
+
+.welcome, .home { min-height: 100vh; display: grid; align-items: center; gap: 3rem clamp(3rem, 8vw, 8rem); padding: 4.5rem clamp(1.5rem, 6vw, 5.75rem) 3rem; max-width: 84rem; margin: 0 auto; }
+.welcome { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
+.welcome h1 { font-size: clamp(2.3rem, 4.6vw, 3.7rem); line-height: 1.1; letter-spacing: -0.025em; }
+.welcome section { display: grid; gap: 1.5rem; justify-items: start; }
+.welcome section > p:not(.fine) { font-size: 1.25rem; max-width: 30rem; }
+.welcome .fine { max-width: 30rem; }
+.welcome .notice { margin: 0; }
+.tutor { font: 1.45rem/1.45 var(--tutor); }
+.welcome figure { display: grid; gap: 1.5rem; }
+.welcome figure .sheet { font-size: clamp(1.5rem, 2.6vw, 2.1rem); line-height: 1.4; padding: 2rem; width: auto; margin-left: clamp(0rem, 4vw, 3.5rem); border: 0; }
+
+.home { grid-template-columns: minmax(0, 1fr) minmax(13rem, 18rem); align-items: stretch; }
+.home form { display: grid; grid-template-rows: auto 1fr auto auto; gap: 1.25rem; }
+.home h1 { font-size: clamp(1.9rem, 3.4vw, 2.7rem); letter-spacing: -0.02em; line-height: 1.2; }
+.home textarea.sheet { min-height: 14rem; max-height: none; resize: none; field-sizing: fixed; height: 100%; padding: 1.4rem 1.5rem; }
+.row { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; }
+.times { display: flex; flex-wrap: wrap; gap: 0.25rem 1.1rem; }
+.times legend { font-weight: 600; margin-bottom: 0.2rem; padding: 0; }
+.times label { display: flex; align-items: center; gap: 0.45rem; min-height: 2.75rem; cursor: pointer; }
+.times input { translate: none; }
+.home aside { display: flex; flex-direction: column; justify-content: space-between; gap: 2rem; padding-top: 0.6rem; }
+.home aside .fine { margin-top: auto; }
+.home nav li button { width: 100%; text-align: left; border: 0; border-top: 1.5px solid var(--line); border-radius: 0; padding: 0.8rem 0; font: 500 1.1rem/1.35 var(--tutor); color: var(--spruce); }
+.home nav ul { margin-top: 0.8rem; }
+
+::view-transition-group(feedback), ::view-transition-group(step) { animation-duration: 420ms; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
+
+@media (max-width: 56rem) {
+  header { flex-wrap: wrap; gap: 0 1rem; padding: 2.4rem 1.25rem 0.5rem; justify-content: space-between; }
+  .path { order: 3; flex: 1 0 100%; }
+  .path:has(.current) li:not(.current) :is(span, small) { visibility: hidden; }
+  .path .current { flex-grow: 4; }
+  .path:not(:has(.current)) li span { white-space: normal; }
+  .work, .welcome, .home { grid-template-columns: minmax(0, 1fr); }
+  .work { padding: 1.75rem 1.25rem 3rem; }
+  .work h1 { font-size: 1.4rem; }
+  .feedback { border-top: 1.5px solid var(--line); padding-top: 1.75rem; }
+  .between .feedback { border: 0; padding: 0; }
+  .between .feedback h2 { font-size: 1.7rem; }
+  .welcome figure .sheet { padding: 1.4rem; }
+  .home form { grid-template-rows: auto 16rem auto auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+}

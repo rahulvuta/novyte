@@ -1,0 +1,100 @@
+import { useState } from 'react'
+import type { Home as HomeData } from '../main/bridge.ts'
+import type { Problem } from './main.tsx'
+import { Marked, Maths } from './maths.tsx'
+import { Notice } from './notice.tsx'
+
+export function Welcome({ busy, problem, signIn }: { busy: boolean; problem?: Problem; signIn: () => void }) {
+  return (
+    <main className="welcome">
+      <section>
+        <h1>A right answer isn’t always understanding.</h1>
+        <p>Novyte asks how you got there, finds the idea that’s off, and teaches that.</p>
+        <button type="button" className="primary" onClick={signIn} disabled={busy}>
+          {busy ? 'Finish in your browser…' : 'Continue with ChatGPT'}
+        </button>
+        <Notice problem={problem} />
+        <p className="fine">Uses your ChatGPT plan. Your notes and answers go to OpenAI to write and check your lessons, so leave out names and private details. Your progress stays on this computer.</p>
+      </section>
+      <figure aria-label="An example">
+        <p className="tutor">
+          <Maths>{'For $\\int x\\,e^x\\,dx$, what should $u$ be?'}</Maths>
+        </p>
+        <blockquote className="sheet">
+          <Marked text="u = x, because it’s written first." words="it’s written first" flawed />
+        </blockquote>
+        <figcaption className="tutor">
+          <Maths>{'Right answer. Would that reason still work for $\\int e^x\\,x\\,dx$?'}</Maths>
+        </figcaption>
+      </figure>
+    </main>
+  )
+}
+
+const TIMES = [15, 25, 35, 50]
+
+export function Home(props: {
+  home: HomeData
+  busy: boolean
+  problem?: Problem
+  create: (notes: string, minutes: number) => void
+  open: (courseId: string) => void
+  signIn: () => void
+  signOut: () => void
+}) {
+  const { home, busy } = props
+  const [notes, setNotes] = useState('')
+  const [minutes, setMinutes] = useState(25)
+  return (
+    <main className="home">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          props.create(notes, minutes)
+        }}
+      >
+        <h1>
+          <label htmlFor="notes">What are you studying?</label>
+        </h1>
+        <textarea id="notes" className="sheet" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Paste your notes or a section of your textbook." disabled={busy} autoFocus />
+        <div className="row">
+          <fieldset className="times" disabled={busy}>
+            <legend>Time you have</legend>
+            {TIMES.map((time) => (
+              <label key={time}>
+                <input type="radio" name="minutes" checked={minutes === time} onChange={() => setMinutes(time)} />
+                <span>{time} min</span>
+              </label>
+            ))}
+          </fieldset>
+          <button className="primary" disabled={busy || !notes.trim()}>
+            {busy ? 'Reading your notes…' : 'Start studying'}
+          </button>
+        </div>
+        <Notice problem={props.problem} reconnect={props.signIn} />
+      </form>
+      <aside>
+        {home.courses.length > 0 && (
+          <nav aria-labelledby="continue">
+            <h2 id="continue">Pick up where you left off</h2>
+            <ul>
+              {home.courses.map((course) => (
+                <li key={course.id}>
+                  <button type="button" onClick={() => props.open(course.id)} disabled={busy}>
+                    {course.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+        <p className="fine">
+          {home.email && <>Signed in as {home.email}. </>}
+          <button type="button" className="link" onClick={props.signOut} disabled={busy}>
+            Sign out
+          </button>
+        </p>
+      </aside>
+    </main>
+  )
+}

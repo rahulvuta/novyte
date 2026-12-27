@@ -4,7 +4,7 @@ A free, open-source desktop tutor that checks whether you understand, not just w
 
 Add your study material and Novyte teaches it, asks you to explain your answers, and picks the next step from what your explanation shows.
 
-**Status: early development.** There is no app to download yet. Working today: signing in with ChatGPT, the fact verifier, and the engine that chooses each next step.
+**Status: early development.** There is no app to download yet. Working today: a full lesson in the desktop app. Paste notes, answer and explain, get taught what's missing, and finish with a summary of what you showed. Close it at any point and it picks up where you left off.
 
 ## How it works
 
@@ -27,15 +27,17 @@ Needs Node 24 or later. Sign-in testing currently works on macOS only.
 
 ```bash
 npm install
-npm test
-npm run typecheck
+npx install-electron
+npm start
 ```
 
-`npm run phase0` runs a live check on your own ChatGPT account and uses some of your plan's allowance. It saves the login unencrypted in `~/.config/novyte`, readable only by you.
+Before sending a change, run `npm run typecheck`, `npm test` and `npm run test:app`. The last one drives the real app against a pretend ChatGPT.
+
+`npm run phase0` and `npm run live-lesson` run live checks on your own ChatGPT account and use some of your plan's allowance. They save the login unencrypted in `~/.config/novyte`, readable only by you.
 
 ## Credits
 
-Built with the [OpenAI SDK](https://github.com/openai/openai-node), [jose](https://github.com/panva/jose) and [Zod](https://github.com/colinhacks/zod). Developed with help from Claude Code. Novyte is not affiliated with OpenAI.
+Built with the [OpenAI SDK](https://github.com/openai/openai-node), [jose](https://github.com/panva/jose), [Zod](https://github.com/colinhacks/zod), [Electron](https://www.electronjs.org), [React](https://react.dev), [mathjs](https://mathjs.org) and [KaTeX](https://katex.org). Set in [Literata](https://github.com/googlefonts/literata) and [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next). Developed with help from Claude Code. Novyte is not affiliated with OpenAI.
 
 ## Licence
 

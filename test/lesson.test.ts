@@ -1,0 +1,219 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, test } from 'node:test'
+import { AiError, type Ai } from '../src/main/ai.ts'
+import { createLesson, type Screen } from '../src/main/lesson.ts'
+import { openStore, type Store } from '../src/main/store.ts'
+
+const MIN = 60_000
+const NOTES = 'Integration by parts reverses the product rule. Choose u to be the part that gets simpler when you differentiate it.'
+const SECRET = 'SECRET-WHY'
+
+let dir: string
+let store: Store
+let lesson: ReturnType<typeof createLesson>
+let clock: number
+/** What the pretend ChatGPT says, by task. Each test changes only what it is about. */
+let says: Record<string, (input: any) => any>
+let asked: string[]
+let written: number
+
+const item = (question: string, n: number) => ({
+  question, text: `${question} ${n}: integrate x e^x`, kind: 'maths', choices: [], answer: `x*e^x - e^x + ${n} + C`, why: SECRET, wrongIdeas: [], hints: ['Look at x.', 'Let u = x.'],
+})
+const reading = (reasoning: string, studentWords = '', confident = true) => () => ({ thinking: '', answerIsRight: true, reasoning, studentWords, confident, followUp: 'What if the order were swapped?' })
+
+function open() {
+  store = openStore(join(dir, 'test.db'))
+  const ai = {
+    ask: async ({ name, input }: any) => {
+      asked.push(name)
+      let parsed = input
+      try { parsed = JSON.parse(input) } catch {}
+      return { data: says[name](parsed), inputTokens: 0, outputTokens: 0, ms: 0, searches: 0 }
+    },
+  } as unknown as Ai
+  lesson = createLesson({ store, ai, model: async () => 'test', now: () => clock })
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'novyte-'))
+  clock = Date.UTC(2027, 0, 4, 16)
+  asked = []
+  written = 0
+  says = {
+    map_notes: () => ({ title: 'Parts', subject: 'calculus', concepts: [{ id: 'c1', name: 'Choosing u', goal: 'Choose u', importance: 5, needs: ['c1', 'gone'], quote: 'Choose u to be the part that gets simpler' }, { id: 'c2', name: 'Made up', goal: 'x', importance: 1, needs: [], quote: 'words that are not in the notes' }] }),
+    questions: ({ write }) => ({ questions: write.map((q: string) => item(q, ++written)) }),
+    solve: (questions) => ({ answers: questions.map((q: any) => ({ id: q.id, working: '', answer: 'e^x (x - 1)' })) }),
+    fact_check: ({ statements }) => ({ verdicts: statements.map((s: any) => ({ id: s.id, working: '', verdict: 'supported', quoteSaysThis: s.quote ? true : null, correction: null })) }),
+    lesson: () => ({ title: 'Why simpler wins', parts: [{ text: 'First part.', quote: null }, { text: 'Second part.', quote: null }] }),
+    reading: reading('sound', 'x gets simpler'),
+  }
+  open()
+})
+afterEach(() => {
+  store.close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+async function begin() {
+  const { courseId } = await lesson.create(NOTES, 35)
+  return lesson.next(courseId)
+}
+const answer = (s: Screen, text = 'x e^x - e^x + C', why = 'x gets simpler') => lesson.act(s.courseId, s.step!.id, { type: 'answer', answer: text, why })
+function is<K extends NonNullable<Screen['step']>['kind']>(s: Screen, kind: K) {
+  assert.equal(s.step?.kind, kind)
+  return s.step as Extract<NonNullable<Screen['step']>, { kind: K }>
+}
+
+test('a student who understands goes from first look to a new setting to the end', async () => {
+  let s = await begin()
+  assert.deepEqual(s.path.map((p) => p.name), ['Choosing u'], 'an idea with an invented quote is dropped')
+  assert.equal(is(s, 'question').purpose, 'probe')
+  assert.ok(!JSON.stringify(s).includes(SECRET) && !JSON.stringify(s).includes('x*e^x'), 'the answer key stays out of the window')
+
+  s = await answer(s)
+  assert.deepEqual([s.feedback?.answer, s.feedback?.words, s.feedback?.why, s.step], ['right', 'x gets simpler', SECRET, undefined], 'the result shows before the next question is written')
+  s = await lesson.next(s.courseId)
+  assert.equal(is(s, 'question').purpose, 'transfer')
+
+  s = await answer(s)
+  assert.equal(s.path[0].status, 'verified')
+  assert.deepEqual(is(s, 'finish').shown.map((c) => c.name), ['Choosing u'])
+  assert.ok(!asked.includes('lesson'))
+})
+
+test('a right answer for a wrong reason gets a follow-up, then a lesson on that idea', async () => {
+  let s = await begin()
+  says.reading = reading('flawed', 'it comes first')
+  s = await answer(s, 'x e^x - e^x + C', 'x because it comes first')
+  assert.deepEqual([is(s, 'followUp').words, is(s, 'followUp').ask], ['it comes first', 'What if the order were swapped?'])
+  assert.equal(s.feedback, undefined, 'does not give the result away before the follow-up')
+  assert.ok(!JSON.stringify(s).includes(SECRET))
+
+  s = await lesson.act(s.courseId, s.step!.id, { type: 'more', text: 'still whatever comes first' })
+  assert.deepEqual([s.step, s.feedback?.answer, s.feedback?.reasoning], [undefined, 'right', 'flawed'])
+
+  let taughtWith: any
+  says.lesson = (input) => ((taughtWith = input), { title: 'T', parts: [{ text: 'One.', quote: null }] })
+  s = await lesson.next(s.courseId)
+  assert.equal(is(s, 'lesson').reason, "One idea is getting in the way. Let’s look at that.")
+  assert.equal(taughtWith.student.why, 'x because it comes first\nstill whatever comes first')
+
+  await lesson.act(s.courseId, s.step!.id, { type: 'read' })
+  s = await lesson.next(s.courseId)
+  assert.deepEqual([is(s, 'question').purpose, is(s, 'question').moreHints], ['check', true])
+  s = await lesson.act(s.courseId, s.step!.id, { type: 'hint' })
+  assert.deepEqual(is(s, 'question').hints, ['Look at x.'])
+  says.reading = reading('sound', 'x gets simpler')
+  await answer(s)
+  s = await lesson.next(s.courseId)
+  assert.equal(s.step?.reason, 'You got there with a hint. Now try one without.')
+})
+
+test('closing the app mid-question brings back the same question, the typing and the time', async () => {
+  const before = await begin()
+  for (let i = 0; i < 5; i++) {
+    clock += MIN
+    lesson.touch(before.courseId)
+  }
+  lesson.draft(before.courseId, before.step!.id, { answer: 'x e^', why: 'because' })
+  store.close()
+  clock += 9 * 60 * MIN
+  open()
+  const after = await lesson.start(before.courseId, 50)
+  assert.deepEqual(after.step, { ...before.step, draft: { answer: 'x e^', why: 'because' } })
+  assert.equal(after.minutesLeft, 30)
+})
+
+test('an answer given while ChatGPT is down is kept, and marked once it is back', async () => {
+  const s = await begin()
+  const working = says.reading
+  says.reading = () => { throw new AiError('unavailable', 'down') }
+  await assert.rejects(answer(s), { kind: 'unavailable' })
+  store.close()
+  open()
+  await assert.rejects(lesson.next(s.courseId), { kind: 'unavailable' })
+  says.reading = working
+  const after = await lesson.next(s.courseId)
+  assert.equal(after.feedback?.yours.answer, 'x e^x - e^x + C')
+  assert.equal(is(after, 'question').purpose, 'transfer')
+})
+
+test('after an outage the student can change the answer and send it again', async () => {
+  const s = await begin()
+  const working = says.reading
+  says.reading = () => { throw new AiError('unavailable', 'down') }
+  await assert.rejects(answer(s, 'x e^x'), { kind: 'unavailable' })
+  lesson.draft(s.courseId, s.step!.id, { answer: 'x e^x - e^x', why: 'x gets simpler' })
+  assert.equal((await lesson.next(s.courseId)).step?.draft.answer, 'x e^x - e^x', 'the old answer is no longer waiting to be marked')
+  says.reading = working
+  assert.equal((await answer(s, 'x e^x - e^x')).feedback?.answer, 'right')
+})
+
+test('a failure while writing ahead is retried, not shown', async () => {
+  const s = await begin()
+  const working = says.questions
+  says.questions = () => { throw new AiError('unavailable', 'down') }
+  const ahead = lesson.getAhead(s.courseId)
+  says.questions = working
+  const [after] = await Promise.all([answer(s).then(() => lesson.next(s.courseId)), ahead])
+  assert.equal(is(after, 'question').purpose, 'transfer')
+})
+
+test('a double click counts one answer, and a click on an old screen counts none', async () => {
+  const s = await begin()
+  await Promise.all([answer(s), answer(s)])
+  await answer(s)
+  assert.equal(store.events(s.courseId).filter((e) => e.type === 'answered').length, 1)
+})
+
+test('a question the blind solver disagrees with is never asked', async () => {
+  const solver = (answers: string[]) => (questions: any) => ({ answers: questions.map((q: any) => ({ id: q.id, working: '', answer: answers.shift() ?? 'none' })) })
+  says.solve = solver(['x e^x + e^x', 'x e^x - e^x'])
+  assert.equal(is(await begin(), 'question').text, 'probe 2: integrate x e^x', 'the first one was thrown away')
+  says.solve = solver([])
+  const { courseId } = await lesson.create(NOTES, 35)
+  await assert.rejects(lesson.next(courseId), { kind: 'bad_output' })
+})
+
+test('questions are written ahead, so moving on needs no writing', async () => {
+  says.map_notes = () => ({ title: 'T', subject: 's', concepts: ['c1', 'c2'].map((id) => ({ id, name: id, goal: 'g', importance: 3, needs: [], quote: 'Integration by parts reverses the product rule.' })) })
+  let s = await begin()
+  await Promise.all([lesson.getAhead(s.courseId), lesson.getAhead(s.courseId)])
+  assert.equal(asked.filter((a) => a === 'questions').length, 3, 'first question, rest of this idea, start of the next')
+  s = await answer(s)
+  assert.deepEqual([s.step?.concept, is(s, 'question').purpose], ['c1', 'transfer'])
+  s = await answer(s)
+  assert.deepEqual([s.step?.concept, is(s, 'question').purpose], ['c2', 'probe'])
+  assert.equal(asked.filter((a) => a === 'questions').length, 3)
+})
+
+test('a wrong part of a lesson is rewritten, and if it stays wrong the student sees their own notes', async () => {
+  const wrong = (bad: (text: string) => boolean) => ({ statements }: any) => ({
+    verdicts: statements.map((s: any) => ({ id: s.id, working: '', verdict: bad(s.text) ? 'contradicted' : 'supported', quoteSaysThis: null, correction: bad(s.text) ? 'The fix.' : null })),
+  })
+  let s = await begin()
+  says.reading = reading('flawed', 'dunno')
+  says.fact_check = wrong((t) => t === 'Second part.')
+  let rejected: any
+  const first = says.lesson
+  says.lesson = (input) => (input.rejected ? ((rejected = input.rejected), { title: 'T', parts: [{ text: 'Fixed part.', quote: null }] }) : first(input))
+  s = await lesson.next((await answer(s, 'x', 'dunno')).courseId)
+  assert.deepEqual(rejected, [{ text: 'Second part.', problem: 'The fix.' }])
+  assert.deepEqual(is(s, 'lesson').lesson.parts.map((p) => p.text), ['Fixed part.'])
+
+  says.lesson = first
+  s = await lesson.act(s.courseId, s.step!.id, { type: 'anotherWay' })
+  s = await lesson.next(s.courseId)
+  assert.deepEqual([is(s, 'lesson').reason, is(s, 'lesson').lesson.notesOnly], ["Let’s come at it a different way.", true])
+  assert.equal(is(s, 'lesson').lesson.parts[0].text, 'Choose u to be the part that gets simpler')
+})
+
+test('"I don\'t know" is taken as an honest blank, with no reading of the reasoning', async () => {
+  const s = await answer(await begin(), '', '')
+  assert.deepEqual([s.feedback?.answer, asked.includes('reading')], ['blank', false])
+  is(await lesson.next(s.courseId), 'lesson')
+})
