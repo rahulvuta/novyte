@@ -22,12 +22,12 @@ export type SavedConcept = Concept & {
 }
 export type SavedCourse = { id: string; title: string; notes: string; concepts: SavedConcept[] }
 /** What the student said about a question, and what we took from it. */
-export type SavedResponse = Response & { words: string; followUp: string }
+export type SavedResponse = Response & { words: string; followUp: string; /** The student doubted this question, and it held up. */ heldUp?: boolean }
 export type SavedItem = Item & { id: string; conceptId: string; response?: SavedResponse }
 /** The step on screen. Saved whole, so closing the app loses nothing. */
 export type Step = { id: string; reason: Reason; conceptId?: string; draft: { answer: string; why: string }; submitted?: { at: number; answer: string; why: string } } & (
   | { kind: 'question' | 'followUp'; itemId: string; hintsAllowed: boolean; hintsShown: number }
-  | { kind: 'lesson'; lesson: Lesson; method: Lesson['method']; situation: TeachRequest['situation'] }
+  | { kind: 'lesson'; lesson: Lesson; method: Lesson['method']; situation: TeachRequest['situation']; /** The student doubted it, and it held up. */ heldUp?: boolean }
   | { kind: 'stuck' | 'finish' }
 )
 

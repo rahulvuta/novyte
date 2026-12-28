@@ -12,9 +12,9 @@ import type { NotesMistake, SavedCourse, SavedItem, Step, Store } from './store.
 import { checkFacts } from './tasks/check-facts.ts'
 import { mapNotes } from './tasks/map-notes.ts'
 import { readAnswer } from './tasks/read-answer.ts'
-import { teachWithPicture } from './tasks/teach-picture.ts'
+import { recheckLesson, teachWithPicture } from './tasks/teach-picture.ts'
 import { teach, type Lesson } from './tasks/teach.ts'
-import { writeQuestions } from './tasks/write-questions.ts'
+import { checkQuestions, writeQuestions } from './tasks/write-questions.ts'
 
 export type Action =
   | { type: 'answer'; answer: string; why: string }
@@ -22,6 +22,7 @@ export type Action =
   | { type: 'hint' }
   | { type: 'read' }
   | { type: 'anotherWay' }
+  | { type: 'looksWrong'; about: 'lesson' | 'answer' }
   | { type: 'setAside' }
   | { type: 'keepGoing' }
 
@@ -31,12 +32,14 @@ export type Screen = {
   title: string
   minutesLeft: number
   path: { id: string; name: string; status: ConceptState['status']; current: boolean }[]
-  feedback?: { question: string; answer: 'right' | 'wrong' | 'blank'; yours: { answer: string; why: string }; words: string; reasoning: Reasoning; rightAnswer: string; why: string }
+  feedback?: { question: string; answer: 'right' | 'wrong' | 'blank'; yours: { answer: string; why: string }; words: string; reasoning: Reasoning; rightAnswer: string; why: string; heldUp: boolean }
+  /** What we just took back after a second check, until the student moves on. */
+  withdrawn?: { about: 'answer' } | { about: 'lesson'; said: string[] }
   /** Missing while the next step still has to be written. */
   step?: { id: string; reason: string; concept: string; draft: Step['draft'] } & (
     | { kind: 'question'; purpose: Question; text: string; format: SavedItem['kind']; choices: string[]; hints: string[]; moreHints: boolean }
     | { kind: 'followUp'; question: string; yours: { answer: string; why: string }; words: string; ask: string }
-    | { kind: 'lesson'; lesson: Lesson; notes: string; notesMistakes: NotesMistake[] }
+    | { kind: 'lesson'; lesson: Lesson; heldUp: boolean; notes: string; notesMistakes: NotesMistake[] }
     | { kind: 'stuck' }
     | { kind: 'finish'; shown: { name: string; reviewAt: number }[]; started: string[]; notYet: string[]; notesMistakes: NotesMistake[] }
   )
@@ -136,7 +139,9 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
         store.setStep(courseId, { ...step, hintsShown: Math.min(step.hintsShown + 1, hints.length) })
         return show(courseId)
       }
-      if ((action.type === 'answer' && step.kind === 'question') || (action.type === 'more' && step.kind === 'followUp')) {
+      if (action.type === 'looksWrong') {
+        if (!(await recheck(courseId, step, action.about))) return show(courseId)
+      } else if ((action.type === 'answer' && step.kind === 'question') || (action.type === 'more' && step.kind === 'followUp')) {
         const said = action.type === 'answer' ? { answer: clip(action.answer), why: clip(action.why) } : { answer: clip(action.text), why: '' }
         const submitted = { ...step, draft: said, submitted: { at, ...said } }
         store.setStep(courseId, submitted)
@@ -165,6 +170,42 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
       if (then.move !== 'teach' && (then.move !== 'ask' || store.unused(then.conceptId!, then.question))) await prepare(courseId, then)
       return show(courseId)
     })
+  }
+
+  /** Checks something the student doubts. True when it was taken back and the next step has to be decided again. */
+  async function recheck(courseId: string, step: Step, about: 'lesson' | 'answer'): Promise<boolean> {
+    const { concepts } = store.course(courseId)
+    if (about === 'lesson') {
+      if (step.kind !== 'lesson' || step.heldUp) return false
+      const conceptId = step.conceptId!
+      const wrong = await recheckLesson(ai, await model(), step.lesson)
+      if (!wrong.length) {
+        store.setStep(courseId, { ...step, heldUp: true })
+        return false
+      }
+      store.together(() => {
+        // These were the student's own notes, so they can't be the fallback for the next lesson either.
+        if (step.lesson.notesOnly) store.setConcepts(courseId, concepts.map((c) => (c.id === conceptId ? { ...c, notesCheck: { ok: false, mistakes: c.notesCheck?.mistakes ?? [] } } : c)))
+        store.addEvent(courseId, { type: 'withdrawn', at: now(), conceptId, wrong })
+        store.setStep(courseId, undefined)
+      })
+      return true
+    }
+    const item = answered(store.events(courseId))
+    if (step.kind === 'followUp' || !item?.response || item.response.heldUp) return false
+    const { response, id, conceptId, ...question } = item
+    const holds = await checkQuestions(ai, await model(), [question], concepts.find((c) => c.id === conceptId)!.quote, true)
+    if (holds.length) {
+      store.saveResponse(id, { ...response, heldUp: true })
+      return false
+    }
+    // A question already on screen is still worth answering, and may be half typed. Anything else was chosen because of this answer.
+    const keep = step.kind === 'question'
+    store.together(() => {
+      store.addEvent(courseId, { type: 'withdrawn', at: now(), conceptId, itemId: id })
+      if (!keep) store.setStep(courseId, undefined)
+    })
+    return !keep
   }
 
   function draft(courseId: string, stepId: string, written: Step['draft']) {
@@ -236,18 +277,21 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
       return store.setStep(courseId, { ...base, kind: 'followUp', itemId, hintsAllowed: false, hintsShown: 0 })
     }
     if (next.move === 'teach') {
-      const last = store.events(courseId).findLast((e) => e.type === 'answered' && e.conceptId === concept.id)
-      const item = last?.type === 'answered' ? store.item(last.itemId) : undefined
+      const events = store.events(courseId)
+      const last = readConcept(events, concept.id).attempts.at(-1)
+      const item = last && store.item(last.itemId)
+      const before = events.findLast((e) => (e.type === 'taught' || (e.type === 'withdrawn' && 'wrong' in e)) && e.conceptId === concept.id)
       const request = {
         concept,
         situation: next.situation,
         student: item?.response && { question: item.text, answer: item.response.answer, why: [item.response.why, item.response.more].filter(Boolean).join('\n') },
+        rejected: before?.type === 'withdrawn' && 'wrong' in before ? before.wrong : undefined,
       }
       let lesson: Lesson
       if (next.method === 'visual') {
         // If no picture passes its checks, use the best other method that wasn't just tried.
-        const before = store.events(courseId).findLast((e) => e.type === 'taught' && e.conceptId === concept.id) as Extract<Event, { type: 'taught' }> | undefined
-        const backup = pickMethod(next.considered.filter((e) => e.method !== 'visual'), before?.method === 'repair' ? undefined : before?.method)
+        const taught = events.findLast((e) => e.type === 'taught' && e.conceptId === concept.id) as Extract<Event, { type: 'taught' }> | undefined
+        const backup = pickMethod(next.considered.filter((e) => e.method !== 'visual'), taught?.method === 'repair' ? undefined : taught?.method)
         lesson = await teachWithPicture(ai, await model(), { ...request, picture: concept.picture === 'causes' ? 'causes' : 'graph', backup: backup === 'explanation' ? 'explanation' : 'workedExample' })
       } else lesson = await teach(ai, await model(), { ...request, method: next.method })
       return store.setStep(courseId, { ...base, kind: 'lesson', lesson, method: lesson.method, situation: next.situation })
@@ -330,6 +374,7 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
       minutesLeft: Math.max(0, Math.round(timeLeft(events, now()))),
       path: course.concepts.map((c) => ({ id: c.id, name: c.name, status: readConcept(events, c.id).status, current: c.id === step?.conceptId })),
       feedback: step?.kind === 'followUp' ? undefined : feedback(events),
+      withdrawn: withdrawn(events),
       step: step && { id: step.id, reason: REASONS[step.reason], concept: name(step.conceptId), draft: step.draft, ...details(step, course, events) },
     }
   }
@@ -355,7 +400,7 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
     }
     if (step.kind === 'lesson') {
       const { quote, notesCheck } = course.concepts.find((c) => c.id === step.conceptId)!
-      return { kind: 'lesson' as const, lesson: step.lesson, notes: quote, notesMistakes: notesCheck?.mistakes ?? [] }
+      return { kind: 'lesson' as const, lesson: step.lesson, heldUp: !!step.heldUp, notes: quote, notesMistakes: notesCheck?.mistakes ?? [] }
     }
     if (step.kind === 'stuck') return { kind: 'stuck' as const }
     const { shown, started, notYet } = summarize(course, events)
@@ -364,14 +409,24 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
     return { kind: 'finish' as const, shown: shown.map((s) => ({ name: name(s.conceptId), reviewAt: s.reviewAt })), started: started.map(name), notYet: notYet.map(name), notesMistakes: [...mistakes.values()] }
   }
 
+  function withdrawn(events: Event[]): Screen['withdrawn'] {
+    const last = events.findLast((e) => e.type !== 'resumed')
+    if (last?.type !== 'withdrawn') return undefined
+    return 'wrong' in last ? { about: 'lesson', said: last.wrong.map((w) => w.text) } : { about: 'answer' }
+  }
+
+  /** The question just answered, if nothing has happened since. Taking back a lesson doesn't change what it answered. */
+  function answered(events: Event[]): SavedItem | undefined {
+    const last = events.findLast((e) => e.type !== 'resumed' && !(e.type === 'withdrawn' && 'wrong' in e))
+    return last?.type === 'answered' || last?.type === 'followedUp' ? store.item(last.itemId) : undefined
+  }
+
   /** The result of the answer just given, once there is nothing left to ask about it. */
   function feedback(events: Event[]): Screen['feedback'] {
-    const last = events.findLast((e) => e.type !== 'resumed')
-    if (last?.type !== 'answered' && last?.type !== 'followedUp') return undefined
-    const attempt = readConcept(events, last.conceptId).attempts.findLast((a) => a.itemId === last.itemId)
-    const item = store.item(last.itemId)
+    const item = answered(events)
+    const attempt = item && readConcept(events, item.conceptId).attempts.findLast((a) => a.itemId === item.id)
     if (!attempt || !item.response || needsFollowUp(attempt)) return undefined
-    const { answer, why, more, words } = item.response
+    const { answer, why, more, words, heldUp } = item.response
     const maths = item.kind === 'maths' ? toLatex(item.answer) : undefined
     return {
       question: item.text,
@@ -381,6 +436,7 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
       reasoning: attempt.reasoning,
       rightAnswer: maths ? `$${maths}$` : item.answer,
       why: item.why,
+      heldUp: !!heldUp,
     }
   }
 

@@ -19,7 +19,10 @@ const WRONG = 'Always choose u to be the first factor'
 let base = ''
 let nonce = ''
 let flawed = true
+let slow = false
 let down = false
+/** Set to a phrase, and the fact checker finds it wrong once. */
+let doubted = '\0'
 
 const TEXT: Record<string, string> = {
   probe: 'Find $\\int x\\cos x\\,dx$.',
@@ -43,7 +46,7 @@ const replies: Record<string, (input: any) => object> = {
     })),
   }),
   solve: (questions) => ({ answers: questions.map(({ id }: any) => ({ id, working: '', answer: id === 'guess' ? 'The rectangle, $uv$' : 'x sin x + cos x + C' })) }),
-  fact_check: ({ statements }) => ({ verdicts: statements.map(({ id, quote, text }: any) => ({ id, working: '', verdict: text.startsWith(WRONG) ? 'contradicted' : 'supported', quoteSaysThis: quote ? true : null, correction: 'Choose $u$ to be the factor that becomes simpler when you differentiate it.' })) }),
+  fact_check: ({ statements }) => ({ verdicts: statements.map(({ id, quote, text }: any) => ({ id, working: '', verdict: text.startsWith(WRONG) || (text.includes(doubted) && (doubted = '\0')) ? 'contradicted' : 'supported', quoteSaysThis: quote ? true : null, correction: 'Choose $u$ to be the factor that becomes simpler when you differentiate it.' })) }),
   reading: () => ({ thinking: '', answerIsRight: true, reasoning: flawed ? 'flawed' : 'sound', studentWords: flawed ? 'it’s written first' : 'x gets simpler', confident: true, followUp: 'What would you pick for $u$ if it were written $\\int \\cos(x)\\,x\\,dx$ instead?' }),
   picture_lesson: () => ({
     title: 'Where the minus sign comes from',
@@ -85,7 +88,7 @@ const server = createServer(async (req, res) => {
   const { name } = body.text.format
   const input = body.input[0].content
   const reply = replies[name](name === 'map_notes' ? input : JSON.parse(input))
-  if (name === 'lesson') await new Promise((r) => setTimeout(r, 1500))
+  if (name === 'lesson' || slow) await new Promise((r) => setTimeout(r, 1500))
   res.writeHead(200, { 'content-type': 'text/event-stream' })
   for (const event of [{ type: 'response.output_text.delta', delta: JSON.stringify(reply) }, { type: 'response.completed', response: { usage: { input_tokens: 1, output_tokens: 1 } } }]) {
     res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
@@ -253,6 +256,21 @@ test('sign in, start, get killed mid-question, come back, and finish', { timeout
   await page.getByText('Your notes look wrong here.').waitFor()
   await shot('lesson')
 
+  slow = true
+  const lessonDoubt = page.locator('article .doubt')
+  await lessonDoubt.getByRole('button', { name: 'This looks wrong' }).click()
+  await button('Checking this again…').waitFor()
+  assert.equal(await button('This looks wrong').count(), 1, 'only the one pressed says it is checking')
+  slow = false
+  await lessonDoubt.getByText('found nothing wrong').waitFor()
+  await shot('held-up')
+  down = true
+  await page.locator('.feedback .doubt').getByRole('button', { name: 'This looks wrong' }).click()
+  await page.getByRole('alert').waitFor()
+  down = false
+  await button('Try again').click()
+  await page.locator('.feedback .doubt').getByText('found nothing wrong').waitFor()
+
   await button('Teach it another way').click()
   await page.getByText('Guess first.').waitFor()
   assert.ok(await page.getByRole('slider').isDisabled(), 'nothing moves before the guess')
@@ -266,6 +284,17 @@ test('sign in, start, get killed mid-question, come back, and finish', { timeout
   await page.getByText('Take one area away').waitFor()
   assert.match(await page.locator('.measured').innerText(), /1\.3\s[^]*0\.733[^]*0\.52/, 'measured at a = 1.3')
   await shot('picture-moved')
+  slow = true
+  doubted = 'Take one area away'
+  await button('This looks wrong').click()
+  await page.getByText('We took the last lesson back.').waitFor()
+  await page.getByRole('status').last().waitFor()
+  if (process.env.SHOTS) await page.waitForTimeout(600)
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'taken-back-between.png') })
+  slow = false
+  await button('Try one myself').waitFor()
+  assert.match(await page.locator('.caution').first().innerText(), /We said\s+Take one area away/)
+  await shot('lesson-taken-back')
   flawed = false
   await button('Try one myself').click()
   await button('Give me a hint').waitFor()
@@ -274,6 +303,7 @@ test('sign in, start, get killed mid-question, come back, and finish', { timeout
   await button('Give me a hint').click()
   await page.getByText('Which factor gets simpler').waitFor()
   await shot('hint')
+  assert.equal(await page.locator('.feedback').count(), 0, 'a lesson came between, so there is no answer to doubt')
   await answer().fill('x sin x + cos x')
   for (let i = 0; i < 4 && !(await button('Done').isVisible()); i++) {
     await button('Check my answer').click()
@@ -339,6 +369,15 @@ test('sign in, start, get killed mid-question, come back, and finish', { timeout
   await button('Check my answer').click()
   await page.getByText('That’s everything that was due.').waitFor()
   await shot('reviewed')
+  doubted = 'from memory'
+  await button('This looks wrong').click()
+  await page.getByText('We took that question back.').waitFor()
+  await answer().waitFor()
+  await shot('answer-taken-back')
+  await answer().fill('x sin x + cos x + C')
+  await why().fill('x gets simpler')
+  await button('Check my answer').click()
+  await page.getByText('That’s everything that was due.').waitFor()
   await button('Done').click()
   await button('1 of 1 idea shown').waitFor()
   assert.equal(await page.locator('.due').count(), 0, 'nothing left to check')

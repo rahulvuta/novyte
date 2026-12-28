@@ -87,7 +87,12 @@ input[type='radio'] { accent-color: var(--spruce); width: 1.1rem; height: 1.1rem
 .step > .caution { margin-top: 2rem; }
 .caution dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.3rem 1rem; margin: 0.7rem 0 0; }
 .caution dt { color: var(--soft); }
-.caution dd { margin: 0; font-family: var(--tutor); }
+.caution dd { grid-column: 2; margin: 0; font-family: var(--tutor); }
+.between .step > .caution { margin-top: 0; }
+.reason + .caution { margin: 1rem 0 2rem; }
+.doubt { font-size: 0.95rem; color: var(--soft); }
+.doubt .link { padding: 0; }
+article > .doubt { margin-top: 0.75rem; }
 /* Pictures are drawn straight onto the page, like a plate in a textbook: one area tinted, the other hatched. */
 .step article, .picture { grid-template-columns: minmax(0, 1fr); }
 .picture { --second: #2a5a9c; display: grid; gap: 1.75rem; }

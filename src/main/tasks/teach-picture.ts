@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { describe, type Picture } from '../../core/pictures.ts'
 import type { Ai } from '../ai.ts'
 import { checkFacts } from './check-facts.ts'
-import { INSTRUCTIONS, isTrue, Part, teach, type Lesson, type TeachRequest } from './teach.ts'
+import { INSTRUCTIONS, isTrue, Part, teach, type Lesson, type Rejected, type TeachRequest } from './teach.ts'
 import { solveBlind } from './write-questions.ts'
 
 const Guess = z.object({ question: z.string(), choices: z.array(z.string()), answer: z.string(), why: z.string() })
@@ -68,7 +68,7 @@ async function attempt(ai: Ai, model: string, request: TeachRequest & { picture:
     name: 'picture_lesson',
     schema: z.object({ title: z.string(), picture: PICTURES[kind], guess: Guess, parts: z.array(Part) }),
     instructions: `${INSTRUCTIONS}\n\n${LESSON}\n\n${HOW[kind]}`,
-    input: JSON.stringify({ concept: concept.name, goal: concept.goal, notes: concept.quote, mistakesInNotes: concept.notesCheck?.mistakes, situation: request.situation, student: request.student }),
+    input: JSON.stringify({ concept: concept.name, goal: concept.goal, notes: concept.quote, mistakesInNotes: concept.notesCheck?.mistakes, situation: request.situation, student: request.student, rejected: request.rejected }),
     effort: 'medium',
   })
   const { title, guess, parts } = data
@@ -76,13 +76,9 @@ async function attempt(ai: Ai, model: string, request: TeachRequest & { picture:
   const said = describe(picture)
   if ('problem' in said || parts.length < 2 || guess.choices.length < 2 || guess.choices.filter((c) => c === guess.answer).length !== 1) return undefined
 
-  const claims = [
-    ...parts.map((part, i) => ({ id: `p${i + 1}`, text: part.text, quote: part.quote })),
-    ...said.claims.map((text, i) => ({ id: `d${i + 1}`, text, quote: null })),
-    { id: 'guess', text: `Question: ${guess.question} Choices: ${guess.choices.join(' | ')}. The right answer is: ${guess.answer}. Reason: ${guess.why}`, quote: null },
-  ]
+  const claims = [...parts.map((part, i) => ({ id: `p${i + 1}`, text: part.text, quote: part.quote })), ...pictureClaims(said, guess)]
   const [{ rulings }, solved] = await Promise.all([
-    checkFacts(ai, { model, claims, notes: concept.quote, context: `One lesson, titled "${title}": its parts in order, then every label and link in its picture, then a question about it. The app draws the picture and calculates its numbers, so those are exact. Whether each name fits and each link is true is for you to judge: the picture is not evidence for them. What the lesson says about the people and events it made up for its example, such as what someone enjoys, is also given.\n${said.before}\n${said.after}` }),
+    checkFacts(ai, { model, claims, notes: concept.quote, context: pictureContext(title, said) }),
     // Only what the student knows before moving anything, so a guess nobody could reason out is caught too.
     solveBlind(ai, model, [{ id: 'guess', kind: 'choice', question: `${parts[0].text}\n\nThe picture:\n${said.before}\n\n${guess.question}\n\nIf that can't be worked out from what is written here and general knowledge, answer "none".`, choices: guess.choices }]),
   ])
@@ -96,4 +92,22 @@ async function attempt(ai: Ai, model: string, request: TeachRequest & { picture:
     picture,
     guess,
   }
+}
+
+type Said = Exclude<ReturnType<typeof describe>, { problem: string }>
+const pictureClaims = (said: Said, guess: Guess) => [
+  ...said.claims.map((text, i) => ({ id: `d${i + 1}`, text, quote: null })),
+  { id: 'guess', text: `Question: ${guess.question} Choices: ${guess.choices.join(' | ')}. The right answer is: ${guess.answer}. Reason: ${guess.why}`, quote: null },
+]
+const pictureContext = (title: string, said: Said) =>
+  `One lesson, titled "${title}": its parts in order, then every label and link in its picture, then a question about it. The app draws the picture and calculates its numbers, so those are exact. Whether each name fits and each link is true is for you to judge: the picture is not evidence for them. What the lesson says about the people and events it made up for its example, such as what someone enjoys, is also given.\n${said.before}\n${said.after}`
+
+/** What doesn't hold up in a lesson already shown. The checker isn't told that anyone doubts it, so it can't just agree. */
+export async function recheckLesson(ai: Ai, model: string, { title, parts, picture, guess }: Lesson): Promise<Rejected[]> {
+  const said = picture && describe(picture)
+  const shown = said && !('problem' in said) && guess ? { said, guess } : undefined
+  const claims = [...parts.map(({ id, text }) => ({ id, text, quote: null })), ...(shown ? pictureClaims(shown.said, shown.guess) : [])]
+  const context = shown ? pictureContext(title, shown.said) : `Parts of one lesson, in order, titled "${title}".`
+  const { rulings } = await checkFacts(ai, { model, claims, notes: '', context, webSearch: true })
+  return rulings.flatMap((r, i) => (isTrue(r) ? [] : [{ text: r.id === 'guess' ? guess!.why : claims[i].text, problem: r.correction ?? r.reason }]))
 }

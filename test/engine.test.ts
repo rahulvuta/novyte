@@ -23,6 +23,7 @@ function history(...parts: Part[]): Event[] {
       followedUp: { itemId: `q${item}`, reasoning: 'sound', sure: true },
       taught: { method: 'workedExample', situation: 'newIdea' },
       chose: {},
+      withdrawn: {},
       sessionStarted: {},
       resumed: {},
     }[type]
@@ -292,4 +293,26 @@ test('a review returns to a forgotten idea after a detour through an earlier one
   assert.deepEqual([next(log, c).reason, next(log, c).conceptId], ['prerequisite', 'basics'])
   log.push(basics(1, 'probe'), basics(2, 'transfer'))
   assert.equal(next(log, c).conceptId, 'a')
+})
+
+test('an answer to a question we took back counts for nothing, anywhere', () => {
+  const missed = history({}, taught(), { ...wrong, itemId: 'bad' })
+  const back: Event[] = [...missed, { type: 'withdrawn', at: 4 * MIN, conceptId: 'a', itemId: 'bad' }]
+  assert.deepEqual([next(missed).move, next(back).reason], ['teach', 'justTaught'])
+  assert.deepEqual([outcomes(missed, course.concepts).length, outcomes(back, course.concepts).length], [1, 0])
+  assert.equal(percent(back), percent(missed.slice(0, -1)))
+
+  const learned = history({}, transfer)
+  const due = readConcept(learned, 'a').dueAt!
+  const forgot: Event[] = [...learned, { type: 'sessionStarted', at: due, minutes: 15, review: true }, { ...(learned[1] as Answered), ...wrong, itemId: 'bad', question: 'recall', at: due + 1 }]
+  const restored: Event[] = [...forgot, { type: 'withdrawn', at: due + 2, conceptId: 'a', itemId: 'bad' }]
+  assert.deepEqual([status(forgot), status(restored), next(restored).reason], ['learning', 'verified', 'reviewDue'])
+  const again: Event = { ...(learned[1] as Answered), itemId: 'good', question: 'recall', at: due + 3 }
+  assert.equal(status([...restored, again]), 'retained', 'the new question still counts as a later day')
+})
+
+test('taking back a lesson changes nothing about what the student showed or asked for', () => {
+  const asked = history({ ...probe, ...wrong }, taught(), { type: 'chose', at: 3 * MIN, conceptId: 'a', choice: 'anotherWay' })
+  const back: Event[] = [...asked, { type: 'withdrawn', at: 5 * MIN, conceptId: 'a', wrong: [{ text: 'x', problem: 'y' }] }]
+  assert.deepEqual(next(back, course, 6 * MIN), next(asked, course, 6 * MIN))
 })

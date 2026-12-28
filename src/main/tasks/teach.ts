@@ -46,14 +46,17 @@ export type TeachRequest = {
   situation: Situation
   /** What the student just wrote, if anything. */
   student?: { question: string; answer: string; why: string }
+  /** What a second check found wrong in the last version of this lesson. */
+  rejected?: Rejected[]
 }
+export type Rejected = { text: string; problem: string }
 
 /** A true statement with a bad quote is still true. It only loses its "from your notes" label. */
 export const isTrue = (r: Ruling) => r.show || r.reason === 'invented_quote' || r.reason === 'quote_mismatch'
 
 export async function teach(ai: Ai, model: string, request: TeachRequest & { method: InWords }): Promise<Lesson> {
   const notes = request.concept.quote
-  const write = (rejected?: { text: string; problem: string }[]) =>
+  const write = (rejected = request.rejected) =>
     ai.ask({
       model,
       name: 'lesson',
@@ -71,7 +74,7 @@ export async function teach(ai: Ai, model: string, request: TeachRequest & { met
   let rulings = await check(lesson)
   const blocked = rulings.filter((r) => !isTrue(r))
   if (blocked.length || !lesson.parts.length) {
-    lesson = (await write(blocked.map((r) => ({ text: textOf(lesson, r), problem: r.correction ?? r.reason })))).data
+    lesson = (await write([...(request.rejected ?? []), ...blocked.map((r) => ({ text: textOf(lesson, r), problem: r.correction ?? r.reason }))])).data
     rulings = await check(lesson)
   }
 

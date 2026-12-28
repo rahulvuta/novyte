@@ -32,8 +32,10 @@ export type FollowedUp = { type: 'followedUp'; at: number; conceptId: string; it
 export type Chose = { type: 'chose'; at: number; conceptId: string; choice: 'anotherWay' | 'setAside' | 'keepGoing' }
 /** The app was closed for a while; that time does not count against the session. */
 export type Resumed = { type: 'resumed'; at: number; away: number }
-export type Event = SessionStarted | Resumed | Taught | Answered | FollowedUp | Chose
-export type ConceptEvent = Exclude<Event, SessionStarted | Resumed>
+/** Something of ours that failed a second check: a question, whose answer then counts for nothing, or parts of a lesson. */
+export type Withdrawn = { type: 'withdrawn'; at: number; conceptId: string } & ({ itemId: string } | { wrong: { text: string; problem: string }[] })
+export type Event = SessionStarted | Resumed | Taught | Answered | FollowedUp | Chose | Withdrawn
+export type ConceptEvent = Exclude<Event, SessionStarted | Resumed | Withdrawn>
 
 export type Attempt = Answered & {
   index: number
@@ -84,14 +86,21 @@ const DAY = 86_400_000
 const LATER = 20 * 3_600_000
 const REVIEW_GAPS = [1, 3, 7, 16]
 
+/** Tells whether an event is something the student did on an idea that still counts. */
+export function counting(events: Event[]): (e: Event) => e is ConceptEvent {
+  const gone = new Set(events.flatMap((e) => (e.type === 'withdrawn' && 'itemId' in e ? [e.itemId] : [])))
+  return (e): e is ConceptEvent => e.type !== 'sessionStarted' && e.type !== 'resumed' && e.type !== 'withdrawn' && !('itemId' in e && gone.has(e.itemId))
+}
+
 export function readConcept(events: Event[], conceptId: string, testAt?: number): ConceptState {
   const attempts: Attempt[] = []
   let taught: Taught | undefined
   let previousAt: number | undefined
   const steps: (Attempt | Taught)[] = []
+  const counts = counting(events)
 
   events.forEach((event, index) => {
-    if (event.type === 'sessionStarted' || event.type === 'resumed' || event.conceptId !== conceptId) return
+    if (!counts(event) || event.conceptId !== conceptId) return
     if (event.type === 'taught') {
       taught = event
       steps.push(event)

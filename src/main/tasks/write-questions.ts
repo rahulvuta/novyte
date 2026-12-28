@@ -68,16 +68,20 @@ export async function writeQuestions(ai: Ai, model: string, topic: Topic, wanted
     input: JSON.stringify({ concept: topic.name, goal: topic.goal, notes: topic.quote, allNotes: allNotes.slice(0, NOTES_TO_AVOID), mistakesInNotes: topic.notesCheck?.mistakes, write: wanted, earlierQuestions: earlier }),
     effort: 'medium',
   })
-  const items = data.questions
-    .filter((q) => wanted.includes(q.question) && (q.kind !== 'choice' || q.choices.filter((c) => c === q.answer).length === 1))
-    .map((item, i) => ({ id: `q${i + 1}`, item }))
+  return checkQuestions(ai, model, data.questions.filter((q) => wanted.includes(q.question) && (q.kind !== 'choice' || q.choices.filter((c) => c === q.answer).length === 1)), topic.quote)
+}
+
+/** The questions that hold up, without any hints that don't. */
+export async function checkQuestions(ai: Ai, model: string, questions: Item[], notes: string, webSearch = false): Promise<Item[]> {
+  const items = questions.map((item, i) => ({ id: `q${i + 1}`, item }))
   if (!items.length) return []
 
   const [solved, checked] = await Promise.all([
     solveBlind(ai, model, items.filter(({ item }) => item.kind !== 'words').map(({ id, item }) => ({ id, kind: item.kind, question: item.text, choices: item.choices }))),
     checkFacts(ai, {
       model,
-      notes: topic.quote,
+      notes,
+      webSearch,
       claims: items.flatMap(({ id, item }) => [
         { id, quote: null, text: `Question: ${item.text}${item.kind === 'choice' ? ` Choices: ${item.choices.join(' | ')}.` : ''} The right answer is: ${item.answer}. Reason: ${item.why}` },
         { id: `${id}-hints`, quote: null, text: `Hints for "${item.text}": ${item.hints.join(' Then: ')}` },

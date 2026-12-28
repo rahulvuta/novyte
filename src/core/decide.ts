@@ -1,5 +1,5 @@
 // Chooses the next step. No AI, clock or randomness, so the same history always gives the same decision.
-import { isSlip, isSolid, needsFollowUp, readConcept, type ConceptEvent, type Event, type Method, type Question, type Situation } from './evidence.ts'
+import { counting, isSlip, isSolid, needsFollowUp, readConcept, type ConceptEvent, type Event, type Method, type Question, type Situation } from './evidence.ts'
 import { estimateMethods, outcomes, pickMethod, type Concept, type Estimate, type Outcome } from './methods.ts'
 
 export type Course = {
@@ -48,8 +48,6 @@ const REVIEW_SHARE = 0.2
 const MINUTES_PER_REVIEW = 2
 const STUCK_AFTER = 3
 
-const isAboutConcept = (e: Event): e is ConceptEvent => e.type !== 'sessionStarted' && e.type !== 'resumed'
-
 /** Minutes left in the latest session, not counting time the app was closed. */
 export function timeLeft(events: Event[], now: number): number {
   const start = events.findLastIndex((e) => e.type === 'sessionStarted')
@@ -63,6 +61,7 @@ export function decide(course: Course, events: Event[], now: number): Decision {
   const start = events.findLastIndex((e) => e.type === 'sessionStarted')
   const session = events[start]
   if (session?.type !== 'sessionStarted') throw new Error('decide() needs a started session')
+  const isAboutConcept = counting(events)
   const today = events.slice(start + 1).filter(isAboutConcept)
   const minutesLeft = timeLeft(events, now)
 

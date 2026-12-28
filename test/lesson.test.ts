@@ -8,6 +8,7 @@ import { readEvidence, readHome } from '../src/main/evidence.ts'
 import { AiError, type Ai } from '../src/main/ai.ts'
 import { createLesson, type Screen } from '../src/main/lesson.ts'
 import { openStore, type Store } from '../src/main/store.ts'
+import { recheckLesson } from '../src/main/tasks/teach-picture.ts'
 
 const MIN = 60_000
 const NOTES = 'Integration by parts reverses the product rule. Choose u to be the part that gets simpler when you differentiate it.'
@@ -427,6 +428,117 @@ test('a file from before reviews still opens', () => {
   open()
   const id = store.addCourse({ title: 'T', notes: 'n', concepts: [] }, 0)
   assert.equal(store.paused(id), undefined)
+})
+
+const doubt = (s: Screen, about: 'lesson' | 'answer') => lesson.act(s.courseId, s.step!.id, { type: 'looksWrong', about })
+/** The fact checker finds fault with anything containing these words. */
+const against = (words: string) => ({ statements }: any) => ({ verdicts: statements.map((s: any) => ({ id: s.id, working: '', verdict: s.text.includes(words) ? 'contradicted' : 'supported', quoteSaysThis: s.quote ? true : null, correction: s.text.includes(words) ? 'The truth.' : null })) })
+async function lessonOnScreen() {
+  const s = await begin()
+  says.reading = reading('unclear')
+  const { courseId } = await answer(s, 'x', '')
+  return lesson.next(courseId)
+}
+
+test('a doubted lesson that holds up stays, and is not checked twice', async () => {
+  let s = await lessonOnScreen()
+  const before = is(s, 'lesson')
+  asked = []
+  s = await doubt(s, 'lesson')
+  assert.deepEqual(is(s, 'lesson'), { ...before, heldUp: true })
+  assert.equal(s.withdrawn, undefined)
+  await doubt(s, 'lesson')
+  assert.deepEqual(asked, ['fact_check'])
+})
+
+test('a doubted lesson that is wrong is taken back and written again, even if the app closes in between', async () => {
+  let s = await lessonOnScreen()
+  const { feedback } = s
+  let checkedWith: any
+  says.fact_check = (input) => ((checkedWith = input), against('Second')(input))
+  s = await doubt(s, 'lesson')
+  assert.ok(!JSON.stringify(checkedWith).match(/doubt|student/i), 'the checker is not told anyone doubts it')
+  assert.deepEqual([s.step, s.withdrawn], [undefined, { about: 'lesson', said: ['Second part.'] }])
+  store.close()
+  open()
+
+  let taughtWith: any
+  says.lesson = (input) => ((taughtWith = input), { title: 'Better', parts: [{ text: 'All true.', quote: null }] })
+  s = await lesson.next(s.courseId)
+  assert.deepEqual(taughtWith.rejected, [{ text: 'Second part.', problem: 'The truth.' }])
+  assert.deepEqual([is(s, 'lesson').lesson.title, is(s, 'lesson').heldUp, s.withdrawn?.about], ['Better', false, 'lesson'])
+  assert.deepEqual(s.feedback, feedback, 'the answer the lesson is about stays beside it')
+  s = await lesson.act(s.courseId, s.step!.id, { type: 'anotherWay' })
+  assert.equal(s.withdrawn, undefined)
+  await lesson.next(s.courseId)
+  assert.equal(taughtWith.rejected, undefined, 'an old mistake is not brought up again')
+})
+
+test('a doubted answer key that is wrong is taken back, and the lesson it caused goes with it', async () => {
+  let s = await lessonOnScreen()
+  assert.equal(s.feedback?.answer, 'wrong')
+  says.solve = (questions) => ({ answers: questions.map((q: any) => ({ id: q.id, working: '', answer: 'x' })) })
+  s = await doubt(s, 'answer')
+  assert.deepEqual([s.step, s.feedback, s.withdrawn, s.path[0].status], [undefined, undefined, { about: 'answer' }, 'new'])
+  assert.deepEqual(readEvidence(store, s.courseId).ideas[0].answers, [])
+  says.solve = (questions) => ({ answers: questions.map((q: any) => ({ id: q.id, working: '', answer: 'e^x (x - 1)' })) })
+  assert.equal(is(await lesson.next(s.courseId), 'question').purpose, 'probe')
+})
+
+test('doubting an answer keeps the next question and what is typed there', async () => {
+  let s = await lesson.next((await answer(await begin())).courseId)
+  const typed = { answer: 'x sin', why: 'bec' }
+  lesson.draft(s.courseId, s.step!.id, typed)
+  const id = s.step!.id
+  s = await doubt(s, 'answer')
+  assert.deepEqual([s.feedback?.heldUp, s.step?.id, s.step?.draft], [true, id, typed])
+  asked = []
+  await doubt(s, 'answer')
+  assert.deepEqual(asked, [], 'it is not checked twice')
+})
+
+test('taking back an answer keeps the next question and what is typed there', async () => {
+  let s = await lesson.next((await answer(await begin())).courseId)
+  const typed = { answer: 'x sin', why: 'bec' }
+  const id = s.step!.id
+  says.fact_check = (input) => {
+    lesson.draft(s.courseId, id, typed)
+    return against('right answer')(input)
+  }
+  s = await doubt(s, 'answer')
+  assert.deepEqual([s.withdrawn, s.feedback, s.step?.id, s.step?.draft], [{ about: 'answer' }, undefined, id, typed])
+})
+
+test('doubted notes that are wrong are not used as the fallback again', async () => {
+  const good = says.fact_check
+  says.fact_check = against('part.')
+  let s = await lessonOnScreen()
+  assert.equal(is(s, 'lesson').lesson.notesOnly, true)
+  says.fact_check = against('gets simpler')
+  s = await doubt(s, 'lesson')
+  assert.deepEqual(s.withdrawn, { about: 'lesson', said: ['Choose u to be the part that gets simpler'] })
+  says.fact_check = against('part.')
+  await assert.rejects(lesson.next(s.courseId), { kind: 'bad_output' })
+  says.fact_check = good
+  assert.equal(is(await lesson.next(s.courseId), 'lesson').lesson.notesOnly, false)
+})
+
+test('a check that fails to run changes nothing', async () => {
+  const s = await lessonOnScreen()
+  says.fact_check = () => { throw new AiError('limit', 'used up') }
+  await assert.rejects(doubt(s, 'lesson'), { kind: 'limit' })
+  assert.deepEqual(await lesson.start(s.courseId, 35), s)
+})
+
+test('a doubted picture is checked with its labels, its links and its guess', async () => {
+  const picture = { kind: 'causes', switches: [{ id: 'w', name: 'Wolves', off: 'stay', on: 'are removed' }], things: [{ id: 'd', name: 'Deer', up: 'increase', down: 'decrease' }], links: [{ from: 'w', to: 'd', effect: 'raises' }] } as const
+  let seen: any
+  const ai = { ask: async ({ input, webSearch }: any) => ((seen = { ...JSON.parse(input), webSearch }), { data: against('Because fewer')(JSON.parse(input)) }) } as unknown as Ai
+  const guess = { question: 'What happens to deer?', choices: ['They increase', 'They decrease'], answer: 'They increase', why: 'Because fewer are eaten.' }
+  const wrong = await recheckLesson(ai, 'test', { title: 'T', method: 'visual', notesOnly: false, picture: picture as any, guess, parts: [{ id: 'p1', text: 'One.', fromNotes: false }] })
+  assert.deepEqual(wrong, [{ text: 'Because fewer are eaten.', problem: 'The truth.' }])
+  assert.equal(seen.webSearch, true)
+  assert.ok(seen.statements.some((s: any) => s.id === 'd1') && seen.context.includes('Wolves'))
 })
 
 test('home shows what is due, longest waiting first', async () => {

@@ -9,7 +9,8 @@ import { Picture } from './picture.tsx'
 type Step = NonNullable<Screen['step']>
 type Of<K extends Step['kind']> = Extract<Step, { kind: K }>
 type Draft = Step['draft']
-type Does = { act: (action: Action) => void; draft: (draft: Draft) => void; busy: boolean }
+type About = Extract<Action, { type: 'looksWrong' }>['about']
+type Does = { act: (action: Action) => void; draft: (draft: Draft) => void; busy: boolean; /** What is being checked again, if that is why we are busy. */ rechecking?: About }
 
 export function Workspace(props: {
   screen: Screen
@@ -24,9 +25,14 @@ export function Workspace(props: {
   leave: () => void
 }) {
   const { screen, problem } = props
-  const { step, feedback } = screen
+  const { step, feedback, withdrawn } = screen
+  const [doubted, setDoubted] = useState<About>()
   const busy = props.busy !== undefined
-  const does = { act: props.act, draft: props.draft, busy }
+  const act = (action: Action) => {
+    setDoubted(action.type === 'looksWrong' ? action.about : undefined)
+    props.act(action)
+  }
+  const does = { act, draft: props.draft, busy, rechecking: props.busy === 'act' ? doubted : undefined }
   return (
     <>
       <header>
@@ -45,9 +51,11 @@ export function Workspace(props: {
       </header>
       <main className={`work ${step ? '' : 'between'}`}>
         <section className="step" key={step?.id ?? 'between'}>
+          {!step && withdrawn?.about === 'lesson' && <TakenBack said={withdrawn.said} />}
           {step && (
             <>
               <p className="reason">{step.reason}</p>
+              {withdrawn?.about === 'lesson' && <TakenBack said={withdrawn.said} />}
               {step.kind === 'question' && <Question step={step} {...does} />}
               {step.kind === 'followUp' && <FollowUp step={step} {...does} />}
               {step.kind === 'lesson' && <Lesson step={step} {...does} />}
@@ -55,9 +63,15 @@ export function Workspace(props: {
               {step.kind === 'finish' && <Finish step={step} again={props.again} evidence={props.evidence} leave={props.leave} busy={busy} />}
             </>
           )}
-          <Notice problem={problem} retry={props.retry} reconnect={props.reconnect} />
+          <Notice problem={problem} retry={() => (step && doubted ? act({ type: 'looksWrong', about: doubted }) : props.retry())} reconnect={props.reconnect} />
         </section>
-        {feedback && <Feedback feedback={feedback} />}
+        {feedback && (step || withdrawn?.about !== 'lesson') && <Feedback feedback={feedback} canDoubt={!!step} {...does} />}
+        {withdrawn?.about === 'answer' && (
+          <aside className="feedback" aria-live="polite">
+            <h2>We took that question back.</h2>
+            <p>It didn’t hold up when we checked it again. Your answer to it won’t count for or against you.</p>
+          </aside>
+        )}
         {!step && !problem && (
           <p className="waiting" role="status">
             Writing and double-checking your next step
@@ -89,7 +103,7 @@ const submitOnCommandEnter = (event: React.KeyboardEvent<HTMLTextAreaElement>) =
   if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.currentTarget.form?.requestSubmit()
 }
 
-function Question({ step, act, draft: save, busy }: Does & { step: Of<'question'> }) {
+function Question({ step, act, draft: save, busy, rechecking }: Does & { step: Of<'question'> }) {
   const [draft, change] = useDraft(step, save)
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -138,7 +152,7 @@ function Question({ step, act, draft: save, busy }: Does & { step: Of<'question'
       )}
       <div className="actions">
         <button className="primary" disabled={busy || !draft.answer.trim()}>
-          {busy ? 'Reading your answer…' : 'Check my answer'}
+          {busy && !rechecking ? 'Reading your answer…' : 'Check my answer'}
         </button>
         {step.moreHints && (
           <button type="button" onClick={() => act({ type: 'hint' })} disabled={busy}>
@@ -199,7 +213,7 @@ function FollowUp({ step, act, draft: save, busy }: Does & { step: Of<'followUp'
 export const Yours = ({ text, words, flawed }: { text: string; words: string; flawed?: boolean }) =>
   text.includes('$') ? <Maths>{text}</Maths> : <Marked text={text} words={words} flawed={flawed} />
 
-function Lesson({ step, act, busy }: Does & { step: Of<'lesson'> }) {
+function Lesson({ step, act, busy, rechecking }: Does & { step: Of<'lesson'> }) {
   const { lesson } = step
   const { picture, guess } = lesson
   // With a picture, the explanation waits until the student has guessed and looked.
@@ -242,7 +256,38 @@ function Lesson({ step, act, busy }: Does & { step: Of<'lesson'> }) {
           Teach it another way
         </button>
       </div>
+      <Doubt about="lesson" heldUp={step.heldUp} act={act} busy={busy} rechecking={rechecking} />
     </article>
+  )
+}
+
+function Doubt({ about, heldUp, act, busy, rechecking }: Omit<Does, 'draft'> & { about: About; heldUp: boolean }) {
+  return (
+    <div className="doubt" aria-live="polite">
+      {heldUp ? (
+        <p>We checked this again and found nothing wrong. ChatGPT can still miss things, so ask your teacher if it doesn’t add up.</p>
+      ) : (
+        <button type="button" className="link" onClick={() => act({ type: 'looksWrong', about })} disabled={busy}>
+          {rechecking === about ? 'Checking this again…' : 'This looks wrong'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function TakenBack({ said }: { said: string[] }) {
+  return (
+    <div className="caution" role="status">
+      <strong>We took the last lesson back. Part of it didn’t hold up when we checked it again.</strong>
+      <dl>
+        <dt>We said</dt>
+        {said.map((text) => (
+          <dd key={text}>
+            <Maths>{text}</Maths>
+          </dd>
+        ))}
+      </dl>
+    </div>
   )
 }
 
@@ -330,7 +375,7 @@ export function verdict({ answer, reasoning }: Pick<NonNullable<Screen['feedback
   return reasoning === 'sound' ? 'Right, and your reasoning holds up.' : 'Right.'
 }
 
-function Feedback({ feedback }: { feedback: NonNullable<Screen['feedback']> }) {
+function Feedback({ feedback, canDoubt, ...does }: Omit<Does, 'draft'> & { feedback: NonNullable<Screen['feedback']>; canDoubt: boolean }) {
   const { yours, words, reasoning } = feedback
   const flawed = reasoning === 'flawed'
   return (
@@ -359,6 +404,7 @@ function Feedback({ feedback }: { feedback: NonNullable<Screen['feedback']> }) {
       <p>
         <Maths>{feedback.why}</Maths>
       </p>
+      {canDoubt && <Doubt about="answer" heldUp={feedback.heldUp} act={does.act} busy={does.busy} rechecking={does.rechecking} />}
     </aside>
   )
 }
