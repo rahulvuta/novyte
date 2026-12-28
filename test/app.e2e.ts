@@ -1,7 +1,7 @@
 // The real app against a pretend ChatGPT, including being killed halfway through a question. Run: npm run test:app
 // Set SHOTS=<folder> to save a picture of every screen, wide and narrow.
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -275,5 +275,54 @@ test('sign in, start, get killed mid-question, come back, and finish', { timeout
   await button('Done').waitFor()
   assert.match(await page.locator('.shown').innerText(), /Choosing u and dv/)
   await shot('finish')
+
+  await button('See your evidence').click()
+  await page.getByRole('heading', { name: 'Choosing u and dv' }).waitFor()
+  await page.getByText('You’ve shown you understand this.').waitFor()
+  assert.equal(await page.locator('.missing').count(), 0)
+  const moments = await page.locator('.moment').allInnerTexts()
+  assert.match(moments[0], /it's written first[^]*Still x[^]*this reason won’t always work[^]*before any teaching/)
+  assert.match(moments[1], /Right, with a hint|Not quite/)
+  assert.match(moments.at(-1)!, /your reasoning holds up/)
+  const place = (n: number) => page.locator('.moment').nth(n).evaluate((e) => parseFloat(getComputedStyle(e, '::after').left))
+  assert.ok((await place(moments.length - 1)) > (await place(0)) + 100, 'the line moves right as Novyte gets surer')
+  await shot('evidence', 1500)
+  await button('What helps you learn').click()
+  await page.getByText('It’s too early to say.').waitFor()
+  await shot('methods')
+  await button('Home').click()
+
+  await button('1 of 1 idea shown').waitFor()
+  await shot('home-again')
+  await button('Settings').click()
+  await page.getByLabel('Larger').check()
+  await page.waitForFunction(() => Math.abs(outerWidth / innerWidth - 1.3) < 0.02)
+  await shot('settings-larger')
+  await page.getByLabel('Normal').check()
+  await page.getByLabel('Less motion').check()
+  assert.equal(await page.locator('html').getAttribute('data-still'), '')
+  await shot('settings')
+
+  await app.evaluate(({ dialog, shell }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as unknown as typeof dialog.showSaveDialog
+    shell.openExternal = async (href: string) => void ((globalThis as any).opened = href)
+  }, join(data, 'copy.json'))
+  await button('Manage usage').click()
+  await button('Save a copy').click()
+  await page.getByText('Saved.').waitFor()
+  assert.equal(await app.evaluate(() => (globalThis as any).opened), 'https://chatgpt.com/settings/usage')
+  const copy = readFileSync(join(data, 'copy.json'), 'utf8')
+  assert.equal(JSON.parse(copy).courses[0].notes, NOTES)
+  assert.doesNotMatch(copy, /student@example\.com|access_token|accessToken/)
+
+  await button('Delete everything…').click()
+  await button('Keep it').click()
+  await button('Delete everything…').click()
+  await shot('delete')
+  await button('Delete everything').click()
+  await button('Continue with ChatGPT').waitFor()
+  await page.getByText('OpenAI couldn’t be reached to confirm it').waitFor()
+  assert.equal(await button('Settings').count(), 0, 'nothing left to manage')
+  assert.ok(!existsSync(join(data, 'account')), 'the login is gone')
   assert.deepEqual(problems, [])
 })

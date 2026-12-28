@@ -19,6 +19,11 @@ export function Notice({ problem, retry, reconnect }: { problem?: Problem; retry
   return (
     <div className="notice" role="alert">
       <p>{SAYS[problem.kind] ?? problem.message}</p>
+      {problem.kind === 'limit' && (
+        <button type="button" onClick={() => void window.novyte('usage')}>
+          Manage usage
+        </button>
+      )}
       {(signIn ?? retry) && (
         <button type="button" onClick={signIn ?? retry}>
           {signIn ? 'Sign in again' : 'Try again'}

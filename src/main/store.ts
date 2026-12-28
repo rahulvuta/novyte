@@ -78,6 +78,16 @@ export function openStore(path: string) {
     },
     setConcepts: (id: string, concepts: SavedConcept[]) => void db.prepare('UPDATE courses SET concepts = ? WHERE id = ?').run(JSON.stringify(concepts), id),
 
+    /** All of it, for the student to keep. The saved login is stored elsewhere and is never part of this. */
+    everything() {
+      return this.courses().map(({ id }) => ({ ...this.course(id), step: this.step(id), events: this.events(id), questions: this.course(id).concepts.flatMap((c) => this.items(c.id)) }))
+    },
+    erase() {
+      this.together(() => db.exec('DELETE FROM items; DELETE FROM events; DELETE FROM courses'))
+      // Deleted rows stay readable inside the file until it is rewritten.
+      db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE)')
+    },
+
     seenAt: (id: string) => db.prepare('SELECT seen_at FROM courses WHERE id = ?').get(id)?.seen_at as number,
     see: (id: string, at: number) => void db.prepare('UPDATE courses SET seen_at = ? WHERE id = ?').run(at, id),
 

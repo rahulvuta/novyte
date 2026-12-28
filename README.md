@@ -4,7 +4,7 @@ A free, open-source desktop tutor that checks whether you understand, not just w
 
 Add your study material and Novyte teaches it, asks you to explain your answers, and picks the next step from what your explanation shows.
 
-**Status: early development.** There is no app to download yet. Working today: a full lesson in the desktop app. Paste notes or add a PDF, answer and explain, get taught what's missing in words or with a graph or diagram you can move, and finish with a summary of what you showed. Close it at any point and it picks up where you left off.
+**Status: early development.** There is no app to download yet. Working today: a full lesson in the desktop app. Paste notes or add a PDF, answer and explain, get taught what's missing in words or with a graph or diagram you can move, and finish with a summary of what you showed. The evidence page puts your own words beside each judgment and says what proof is still missing. You can save a copy of everything or delete it. Close it at any point and it picks up where you left off.
 
 ## How it works
 

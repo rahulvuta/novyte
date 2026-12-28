@@ -38,19 +38,26 @@ export type Attempt = Answered & {
   later: boolean
   /** Shows the idea is not understood yet: a miss, or slipping twice running, which is no longer a slip. */
   setback: boolean
+  /** How sure we were that the student understands it, just after this answer. */
+  chance: number
 }
+
+/** Everything "verified" requires, and whether the student has done it. */
+export type Proof = { oneAlone: boolean; twoAlone: boolean; soundReasoning: boolean; newSetting: boolean; steady: boolean }
 
 export type ConceptState = {
   chance: number
+  proof: Proof
   status: 'new' | 'learning' | 'verified' | 'retained'
   attempts: Attempt[]
-  transferPassed: boolean
   /** When a verified concept should be asked again. */
   dueAt?: number
 }
 
 // Design judgments in log-odds, not values fitted to students.
 const START = -0.4
+const toChance = (score: number) => 1 / (1 + Math.exp(-score))
+export const START_CHANCE = toChance(START)
 const WEIGHT = {
   soundReasoning: 1.5,
   typedOnly: 1.1,
@@ -65,7 +72,7 @@ const WEIGHT = {
 }
 const HARDER_EVIDENCE = 1.3
 const UNSURE = 0.3
-const VERIFIED_CHANCE = 0.85
+export const VERIFIED_CHANCE = 0.85
 const DAY = 86_400_000
 /** Evening to next afternoon is a new day for memory, so this is a little under 24 hours. */
 const LATER = 20 * 3_600_000
@@ -84,7 +91,7 @@ export function readConcept(events: Event[], conceptId: string, testAt?: number)
       steps.push(event)
     } else if (event.type === 'answered') {
       const later = previousAt !== undefined && event.at - previousAt >= LATER
-      const attempt: Attempt = { ...event, index, followedUp: false, after: taught, later, setback: false }
+      const attempt: Attempt = { ...event, index, followedUp: false, after: taught, later, setback: false, chance: 0 }
       attempts.push(attempt)
       steps.push(attempt)
     } else if (event.type === 'followedUp') {
@@ -100,15 +107,20 @@ export function readConcept(events: Event[], conceptId: string, testAt?: number)
   for (const step of steps) {
     // Teaching is never proof. It only lets old mistakes fade, halfway back to where everyone starts.
     if (step.type === 'taught') score = Math.max(score, (score + START) / 2)
-    else score += weigh(step)
+    else step.chance = toChance((score += weigh(step)))
   }
 
-  const chance = 1 / (1 + Math.exp(-score))
+  const chance = toChance(score)
   const solid = attempts.slice(attempts.findLastIndex((a) => a.setback) + 1).filter(isSolid)
-  const transferPassed = solid.some((a) => a.question === 'transfer')
   const slipped = attempts.length > 0 && isSlip(attempts.at(-1)!)
-  const verified =
-    !slipped && chance >= VERIFIED_CHANCE && transferPassed && new Set(solid.map((a) => a.itemId)).size >= 2 && solid.some((a) => a.reasoning === 'sound')
+  const proof: Proof = {
+    oneAlone: solid.length > 0,
+    twoAlone: new Set(solid.map((a) => a.itemId)).size >= 2,
+    soundReasoning: solid.some((a) => a.reasoning === 'sound'),
+    newSetting: solid.some((a) => a.question === 'transfer'),
+    steady: !slipped && chance >= VERIFIED_CHANCE,
+  }
+  const verified = Object.values(proof).every(Boolean)
   const laterPasses = solid.filter((a) => a.later).length
   const status = !steps.length ? 'new' : !verified ? 'learning' : laterPasses ? 'retained' : 'verified'
 
@@ -118,7 +130,7 @@ export function readConcept(events: Event[], conceptId: string, testAt?: number)
     dueAt = last + REVIEW_GAPS[Math.min(laterPasses, REVIEW_GAPS.length - 1)] * DAY
     if (testAt && last < testAt && dueAt > testAt - DAY) dueAt = Math.max(last + LATER, testAt - DAY)
   }
-  return { chance, status, attempts, transferPassed, dueAt }
+  return { chance, proof, status, attempts, dueAt }
 }
 
 function weigh(a: Attempt): number {
@@ -145,7 +157,7 @@ export function needsFollowUp(a: Attempt): boolean {
 }
 
 /** Right, without help, and nothing wrong with the reasoning. */
-export function isSolid(a: Attempt): boolean {
+export function isSolid(a: Pick<Answered, 'sure' | 'answer' | 'hints' | 'reasoning'>): boolean {
   return a.sure && a.answer === 'right' && a.hints === 0 && (a.reasoning === 'sound' || a.reasoning === 'notAsked')
 }
 

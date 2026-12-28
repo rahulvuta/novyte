@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { decide, type Course } from '../src/core/decide.ts'
 import { readConcept, type Answered, type Event, type FollowedUp, type Taught } from '../src/core/evidence.ts'
-import { methodClaim, type Concept } from '../src/core/methods.ts'
+import { methodClaim, methodResults, type Concept } from '../src/core/methods.ts'
 
 const MIN = 60_000
 const DAY = 86_400_000
@@ -229,4 +229,26 @@ test('nothing is claimed about how a student learns until the evidence is there'
   assert.equal(claim(...results('visual', 4, 0), ...results('explanation', 0, 9)), null, 'four tries')
   assert.equal(claim(...results('visual', 3, 2), ...results('explanation', 2, 3)), null, 'too close')
   assert.deepEqual(claim(...results('visual', 5, 0), ...results('explanation', 1, 4))?.better, 'visual')
+})
+
+test('the evidence says which proof is missing, and how sure each answer left us', () => {
+  const read = (...parts: Part[]) => readConcept(history(...parts), 'a')
+  const none = { oneAlone: false, twoAlone: false, soundReasoning: false, newSetting: false, steady: false }
+  assert.deepEqual(read().proof, none)
+  assert.deepEqual(read({ hints: 1 }, { hints: 1 }).proof, none, 'help is not proof')
+  assert.deepEqual(read(probe).proof, { ...none, oneAlone: true, soundReasoning: true })
+  assert.deepEqual(read(probe, {}).proof, { ...none, oneAlone: true, twoAlone: true, soundReasoning: true, steady: true })
+  assert.deepEqual(read(probe, transfer).proof, { oneAlone: true, twoAlone: true, soundReasoning: true, newSetting: true, steady: true })
+  assert.deepEqual(read(probe, transfer, wrong).proof, { ...none, steady: true }, 'a mistake starts the count again')
+  const told = read({ ...probe, reasoning: 'flawed' }, { type: 'followedUp', reasoning: 'flawed' }, taught('repair', 'misconception'), { hints: 1 }, {}, transfer)
+  assert.deepEqual(told.attempts.map((a) => Math.round(a.chance * 100)), [27, 43, 77, 96])
+})
+
+test('results of teaching count only the first answer that settles it', () => {
+  const events = history(wrong, taught('workedExample'), { hints: 1 }, {}, wrong, taught('visual'), wrong, taught('explanation'))
+  assert.deepEqual(methodResults(events, course.concepts), [
+    { method: 'workedExample', tries: 1, passed: 1 },
+    { method: 'visual', tries: 1, passed: 0 },
+    { method: 'explanation', tries: 0, passed: 0 },
+  ])
 })

@@ -7,7 +7,10 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import type { Args, Bridge, Home as HomeData, Name, Reply } from '../main/bridge.ts'
 import type { Action, Screen } from '../main/lesson.ts'
+import type { Evidence as EvidenceData } from '../main/evidence.ts'
+import { Evidence } from './evidence.tsx'
 import { Home, Welcome } from './home.tsx'
+import { applyPrefs } from './settings.tsx'
 import { Workspace } from './workspace.tsx'
 
 declare global {
@@ -17,15 +20,16 @@ declare global {
 }
 export type Problem = { kind: string; message: string }
 
-/** Moves shared parts between screens instead of cutting, where the system allows motion. */
+/** Moves shared parts between screens instead of cutting, unless the student wants less motion. */
 function swap(update: () => void) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) update()
+  if (document.documentElement.hasAttribute('data-still')) update()
   else document.startViewTransition(() => flushSync(update))
 }
 
 function App() {
   const [home, setHome] = useState<HomeData>()
   const [screen, setScreen] = useState<Screen>()
+  const [evidence, setEvidence] = useState<EvidenceData>()
   const [problem, setProblem] = useState<Problem>()
   const [busy, setBusy] = useState<Name>()
   const working = useRef(false)
@@ -42,9 +46,14 @@ function App() {
     return reply
   }
 
-  async function goHome(name: 'home' | 'signIn' | 'signOut' = 'home') {
+  async function goHome(name: 'home' | 'signIn' | 'signOut' | 'erase' = 'home') {
     const reply = await call(name)
-    if (reply?.ok) swap(() => (setHome(reply.value), setScreen(undefined)))
+    if (reply?.ok) swap(() => (setHome(reply.value), setScreen(undefined), setEvidence(undefined)))
+  }
+
+  async function showEvidence(courseId: string) {
+    const reply = await call('evidence', courseId)
+    if (reply?.ok) swap(() => (setEvidence(reply.value), setScreen(undefined)))
   }
 
   /** Shows a result as soon as it exists, then fetches the next step if it still has to be written. */
@@ -52,13 +61,13 @@ function App() {
     let reply = await call(name, ...args)
     while (reply?.ok) {
       const { value } = reply
-      swap(() => setScreen(value))
+      swap(() => (setScreen(value), setEvidence(undefined)))
       if (value.step) return
       reply = await call('next', value.courseId)
     }
   }
 
-  useEffect(() => void goHome(), [])
+  useEffect(() => (applyPrefs(), void goHome()), [])
 
   if (screen) {
     return (
@@ -71,12 +80,16 @@ function App() {
         retry={() => study('next', screen.courseId)}
         reconnect={async () => (await call('signIn'))?.ok && study('next', screen.courseId)}
         again={() => study('start', screen.courseId, 35)}
+        evidence={() => showEvidence(screen.courseId)}
         leave={() => goHome()}
       />
     )
   }
+  if (evidence) {
+    return <Evidence evidence={evidence} busy={busy !== undefined} problem={problem} study={() => study('start', evidence.courseId, 35)} leave={() => goHome()} />
+  }
   if (!home) return null
-  if (!home.signedIn) return <Welcome busy={busy === 'signIn'} problem={problem} signIn={() => goHome('signIn')} />
+  if (!home.signedIn) return <Welcome home={home} erase={() => goHome('erase')} busy={busy === 'signIn'} problem={problem} signIn={() => goHome('signIn')} />
   return (
     <Home
       home={home}
@@ -85,7 +98,9 @@ function App() {
       create={(notes, minutes) => study('create', notes, minutes)}
       open={(courseId) => study('start', courseId, 35)}
       signIn={() => goHome('signIn')}
+      evidence={showEvidence}
       signOut={() => goHome('signOut')}
+      erase={() => goHome('erase')}
     />
   )
 }

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
+import { readEvidence } from '../src/main/evidence.ts'
 import { AiError, type Ai } from '../src/main/ai.ts'
 import { createLesson, type Screen } from '../src/main/lesson.ts'
 import { openStore, type Store } from '../src/main/store.ts'
@@ -332,4 +333,31 @@ test('"I don\'t know" is taken as an honest blank, with no reading of the reason
   const s = await answer(await begin(), '', '')
   assert.deepEqual([s.feedback?.answer, asked.includes('reading')], ['blank', false])
   is(await lesson.next(s.courseId), 'lesson')
+})
+
+test('the evidence shows the student’s own words, and never the answer key', async () => {
+  says.reading = reading('flawed', 'it comes first')
+  const first = await answer(await begin(), 'x e^x - e^x + C', 'it comes first')
+  const waiting = readEvidence(store, first.courseId).ideas[0].answers[0]
+  assert.deepEqual([waiting.waiting, waiting.yours.why], [true, 'it comes first'])
+  await lesson.act(first.courseId, first.step!.id, { type: 'more', text: 'It is the first letter' })
+  const { title, ideas } = readEvidence(store, first.courseId)
+  const [shown] = ideas[0].answers
+  assert.equal(title, 'Parts')
+  assert.equal(ideas[0].status, 'learning')
+  assert.deepEqual([shown.waiting, shown.reasoning, shown.words, shown.yours], [false, 'flawed', 'it comes first', { answer: 'x e^x - e^x + C', why: 'it comes first\nIt is the first letter' }])
+  assert.doesNotMatch(JSON.stringify(ideas), new RegExp(SECRET))
+})
+
+test('a saved copy holds everything, and deleting leaves nothing behind in the file', async () => {
+  const s = await answer(await begin(), 'x e^x - e^x + C', 'PRIVATE-WORDS')
+  const [copy] = store.everything()
+  assert.equal(copy.notes, NOTES)
+  assert.deepEqual(copy.events, store.events(s.courseId))
+  assert.ok(copy.questions.some((q) => q.response?.why === 'PRIVATE-WORDS'))
+  const saved = () => ['test.db', 'test.db-wal'].map((name) => readFileSync(join(dir, name), 'latin1')).join('')
+  assert.match(saved(), /PRIVATE-WORDS/)
+  store.erase()
+  assert.deepEqual(store.everything(), [])
+  assert.doesNotMatch(saved(), /PRIVATE-WORDS|Integration by parts/)
 })

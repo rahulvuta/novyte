@@ -102,7 +102,7 @@ export function decide(course: Course, events: Event[], now: number): Decision {
 
   function step(concept: Concept): Decision {
     const conceptId = concept.id
-    const { attempts, transferPassed } = read(conceptId)
+    const { attempts, proof } = read(conceptId)
     const latest = attempts.at(-1)
     const lastEvent = events.findLast((e): e is ConceptEvent => isAboutConcept(e) && e.conceptId === conceptId)
     const evidence = latest ? [latest.index] : []
@@ -133,7 +133,7 @@ export function decide(course: Course, events: Event[], now: number): Decision {
       return teach(failedTwice ? 'switchMethod' : isSlip(latest) ? 'repeatedSlip' : 'notYet', situationOf(), failedTwice ? method : undefined)
     }
     if (isSlip(latest)) return ask('check', 'slip')
-    if (isSolid(latest)) return transferPassed ? ask('check', 'moreProof') : ask('transfer', 'tryNewSetting')
+    if (isSolid(latest)) return proof.newSetting ? ask('check', 'moreProof') : ask('transfer', 'tryNewSetting')
     return ask('check', latest.hints > 0 ? 'neededHelp' : 'moreProof')
 
     function situationOf(): Situation {

@@ -1,10 +1,11 @@
 import { mkdirSync } from 'node:fs'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, session, shell } from 'electron'
 import { createAi } from './ai.ts'
 import { createAuth, type Account, type AccountStore } from './auth.ts'
 import { answerMessage, type Handlers, type Home } from './bridge.ts'
+import { readEvidence } from './evidence.ts'
 import { createLesson, type Screen } from './lesson.ts'
 import { openStore } from './store.ts'
 
@@ -14,6 +15,7 @@ declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined
 const testing = app.isPackaged ? {} : { server: process.env.NOVYTE_TEST_SERVER, data: process.env.NOVYTE_TEST_DATA }
 if (testing.data) app.setPath('userData', testing.data)
 
+const USAGE_PAGE = 'https://chatgpt.com/settings/usage'
 const HEARTBEAT = 30_000
 
 function accountStore(file: string): AccountStore {
@@ -44,7 +46,8 @@ function start() {
   const dir = app.getPath('userData')
   mkdirSync(dir, { recursive: true })
   const store = openStore(join(dir, 'novyte.db'))
-  const accounts = accountStore(join(dir, 'account'))
+  const accountFile = join(dir, 'account')
+  const accounts = accountStore(accountFile)
   const auth = createAuth({ store: accounts, openBrowser: (url) => void shell.openExternal(url), issuer: testing.server, signInTimeoutMs: 20 * 60_000 })
   const ai = createAi({ token: auth.accessToken, baseURL: testing.server })
   let chosen: Promise<string> | undefined
@@ -59,10 +62,14 @@ function start() {
     void lesson.getAhead(screen.courseId)
     return screen
   }
+  const count = ({ id, title }: { id: string; title: string }) => {
+    const { ideas } = readEvidence(store, id)
+    return { id, title, ideas: ideas.length, shown: ideas.filter((i) => i.status === 'verified' || i.status === 'retained').length }
+  }
   const home = async (): Promise<Home> => {
     studying = undefined
     const account = await accounts.load()
-    return { signedIn: !!account?.refreshToken, email: account?.email ?? null, courses: store.courses() }
+    return { signedIn: !!account?.refreshToken, email: account?.email ?? null, courses: store.courses().map(count) }
   }
   const handlers: Handlers = {
     home,
@@ -72,9 +79,29 @@ function start() {
       return home()
     },
     signOut: async () => {
-      await auth.signOut()
+      const confirmed = await auth.signOut()
       chosen = undefined
-      return home()
+      return { ...(await home()), unconfirmed: !confirmed }
+    },
+    usage: () => shell.openExternal(USAGE_PAGE),
+    save: async () => {
+      const { filePath } = await dialog.showSaveDialog(window, { defaultPath: 'Novyte study data.json' })
+      if (!filePath) return false
+      await writeFile(filePath, JSON.stringify({ app: 'Novyte', savedAt: new Date().toISOString(), courses: store.everything() }, null, 2))
+      return true
+    },
+    erase: async () => {
+      studying = undefined
+      store.erase()
+      const confirmed = await auth.signOut()
+      chosen = undefined
+      await rm(accountFile, { force: true })
+      return { ...(await home()), unconfirmed: !confirmed }
+    },
+    zoom: async (size) => window.webContents.setZoomFactor(size),
+    evidence: async (courseId) => {
+      studying = undefined
+      return readEvidence(store, courseId)
     },
     create: async (notes, minutes) => show(await lesson.create(notes, minutes)),
     start: async (courseId, minutes) => show(await lesson.start(courseId, minutes)),

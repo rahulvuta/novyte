@@ -21,7 +21,7 @@ const DEFAULTS: Record<Situation, Record<Method, number>> = {
 const DEFAULT_STRENGTH = 4
 const OTHER_SUBJECT = 0.5
 const CLOSE = 0.1
-const CLAIM_TRIES = 5
+export const CLAIM_TRIES = 5
 const CLAIM_PROBABILITY = 0.8
 
 /** For each time a concept was taught: did the student then pass without help? */
@@ -60,14 +60,19 @@ export function pickMethod(estimates: Estimate[], avoid?: Method): Method {
   return allowed.filter((e) => e.chance > best - CLOSE).sort((a, b) => a.tries - b.tries || b.chance - a.chance)[0].method
 }
 
+const tally = (seen: Outcome[]) =>
+  (['workedExample', 'visual', 'explanation'] as const).map((method) => {
+    const mine = seen.filter((o) => o.method === method)
+    return { method, tries: mine.length, passed: mine.filter((o) => o.passed).length }
+  })
+
+/** What happened after each way of teaching, as plain counts. */
+export const methodResults = (events: Event[], concepts: Concept[]) => tally(outcomes(events, concepts))
+
 /** What may be said about how this student learns, or null while there is too little evidence. */
 export function methodClaim(events: Event[], concepts: Concept[], subject: string, situation: Situation) {
   const seen = outcomes(events, concepts).filter((o) => o.subject === subject && o.situation === situation)
-  const tried = (['workedExample', 'visual', 'explanation'] as const)
-    .map((method) => {
-      const mine = seen.filter((o) => o.method === method)
-      return { method, tries: mine.length, passed: mine.filter((o) => o.passed).length }
-    })
+  const tried = tally(seen)
     .filter((m) => m.tries >= CLAIM_TRIES)
     .sort((a, b) => b.passed / b.tries - a.passed / a.tries)
   const [best, ...others] = tried

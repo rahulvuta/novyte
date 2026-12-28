@@ -4,8 +4,9 @@ import type { Problem } from './main.tsx'
 import { Marked, Maths } from './maths.tsx'
 import { Notice } from './notice.tsx'
 import { PdfBar, usePdf } from './pdf.tsx'
+import { Settings } from './settings.tsx'
 
-export function Welcome({ busy, problem, signIn }: { busy: boolean; problem?: Problem; signIn: () => void }) {
+export function Welcome({ home, busy, problem, signIn, erase }: { home: HomeData; busy: boolean; problem?: Problem; signIn: () => void; erase: () => void }) {
   return (
     <main className="welcome">
       <section>
@@ -16,6 +17,8 @@ export function Welcome({ busy, problem, signIn }: { busy: boolean; problem?: Pr
         </button>
         <Notice problem={problem} />
         <p className="fine">Uses your ChatGPT plan. Your notes and answers go to OpenAI to write and check your lessons, so leave out names and private details. Your progress stays on this computer.</p>
+        {home.unconfirmed && <p className="fine" role="status">You’re signed out here, but OpenAI couldn’t be reached to confirm it. You can also disconnect Novyte in ChatGPT’s settings.</p>}
+        {home.courses.length > 0 && <Settings erase={erase} />}
       </section>
       <figure aria-label="An example">
         <p className="tutor">
@@ -40,8 +43,10 @@ export function Home(props: {
   problem?: Problem
   create: (notes: string, minutes: number) => void
   open: (courseId: string) => void
+  evidence: (courseId: string) => void
   signIn: () => void
   signOut: () => void
+  erase: () => void
 }) {
   const { home, busy } = props
   const [notes, setNotes] = useState('')
@@ -98,17 +103,15 @@ export function Home(props: {
                   <button type="button" onClick={() => props.open(course.id)} disabled={busy}>
                     {course.title}
                   </button>
+                  <button type="button" className="link" onClick={() => props.evidence(course.id)} disabled={busy}>
+                    {course.shown} of {course.ideas} {course.ideas === 1 ? 'idea' : 'ideas'} shown
+                  </button>
                 </li>
               ))}
             </ul>
           </nav>
         )}
-        <p className="fine">
-          {home.email && <>Signed in as {home.email}. </>}
-          <button type="button" className="link" onClick={props.signOut} disabled={busy}>
-            Sign out
-          </button>
-        </p>
+        <Settings account={{ email: home.email, signOut: props.signOut }} erase={props.erase} disabled={busy} />
       </aside>
     </main>
   )

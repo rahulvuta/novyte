@@ -20,6 +20,7 @@ export function Workspace(props: {
   retry: () => void
   reconnect: () => void
   again: () => void
+  evidence: () => void
   leave: () => void
 }) {
   const { screen, problem } = props
@@ -51,7 +52,7 @@ export function Workspace(props: {
               {step.kind === 'followUp' && <FollowUp step={step} {...does} />}
               {step.kind === 'lesson' && <Lesson step={step} {...does} />}
               {step.kind === 'stuck' && <Stuck {...does} concept={step.concept} />}
-              {step.kind === 'finish' && <Finish step={step} again={props.again} leave={props.leave} busy={busy} />}
+              {step.kind === 'finish' && <Finish step={step} again={props.again} evidence={props.evidence} leave={props.leave} busy={busy} />}
             </>
           )}
           <Notice problem={problem} retry={props.retry} reconnect={props.reconnect} />
@@ -67,7 +68,7 @@ export function Workspace(props: {
   )
 }
 
-const STATUS = { new: 'Not started', learning: 'Working on it', verified: 'Shown', retained: 'Remembered' }
+export const STATUS = { new: 'Not started', learning: 'Working on it', verified: 'Shown', retained: 'Remembered' }
 
 /** Keeps what is typed, and saves it as the student types so that closing the app loses nothing. */
 function useDraft(step: Step, save: (draft: Draft) => void) {
@@ -195,7 +196,7 @@ function FollowUp({ step, act, draft: save, busy }: Does & { step: Of<'followUp'
 }
 
 /** A chosen option can hold maths. Everything else is shown exactly as it was typed. */
-const Yours = ({ text, words, flawed }: { text: string; words: string; flawed?: boolean }) =>
+export const Yours = ({ text, words, flawed }: { text: string; words: string; flawed?: boolean }) =>
   text.includes('$') ? <Maths>{text}</Maths> : <Marked text={text} words={words} flawed={flawed} />
 
 function Lesson({ step, act, busy }: Does & { step: Of<'lesson'> }) {
@@ -279,7 +280,7 @@ function Stuck({ concept, act, busy }: Does & { concept: string }) {
 
 const day = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
 
-function Finish({ step, again, leave, busy }: { step: Of<'finish'>; again: () => void; leave: () => void; busy: boolean }) {
+function Finish({ step, again, evidence, leave, busy }: { step: Of<'finish'>; again: () => void; evidence: () => void; leave: () => void; busy: boolean }) {
   return (
     <>
       <h1>{step.shown.length ? 'What you showed on your own' : 'A start. Nothing is certain yet.'}</h1>
@@ -310,6 +311,9 @@ function Finish({ step, again, leave, busy }: { step: Of<'finish'>; again: () =>
         <button type="button" className="primary" onClick={leave} disabled={busy}>
           Done
         </button>
+        <button type="button" onClick={evidence} disabled={busy}>
+          See your evidence
+        </button>
         <button type="button" onClick={again} disabled={busy}>
           Study this again
         </button>
@@ -318,7 +322,7 @@ function Finish({ step, again, leave, busy }: { step: Of<'finish'>; again: () =>
   )
 }
 
-function verdict({ answer, reasoning }: NonNullable<Screen['feedback']>): string {
+export function verdict({ answer, reasoning }: Pick<NonNullable<Screen['feedback']>, 'answer' | 'reasoning'>): string {
   if (answer === 'blank') return 'That’s fine. Now we know where to start.'
   if (answer === 'wrong') return reasoning === 'sound' ? 'Your thinking works. Something small went wrong.' : 'Not quite.'
   if (reasoning === 'flawed') return 'Right answer, but this reason won’t always work.'
