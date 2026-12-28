@@ -71,6 +71,10 @@ export function openStore(path: string) {
       return id
     },
     courses: () => db.prepare('SELECT id, title FROM courses ORDER BY seen_at DESC').all() as { id: string; title: string }[],
+    /** Newest first. */
+    subjects(): string[] {
+      return [...new Set(this.courses().map(({ id }) => this.course(id).concepts[0].subject))]
+    },
     course(id: string): SavedCourse {
       const row = db.prepare('SELECT id, title, notes, concepts FROM courses WHERE id = ?').get(id)
       if (!row) throw new Error('No such course')

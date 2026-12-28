@@ -7,6 +7,7 @@ import { needsFollowUp, readConcept, type ConceptState, type Event, type Questio
 import { MAX_NOTES } from '../core/pdf-text.ts'
 import { summarize } from '../core/summary.ts'
 import { AiError, type Ai } from './ai.ts'
+import { elsewhere } from './evidence.ts'
 import type { NotesMistake, SavedCourse, SavedItem, Step, Store } from './store.ts'
 import { checkFacts } from './tasks/check-facts.ts'
 import { mapNotes } from './tasks/map-notes.ts'
@@ -62,7 +63,7 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
     const source = notes.trim()
     if (source.length < MIN_NOTES) throw new Error('Paste a little more. A paragraph or two is enough.')
     if (source.length > MAX_NOTES) throw new Error('That is a lot of notes. Paste one topic at a time.')
-    const { title, subject, concepts } = await mapNotes(ai, await model(), source)
+    const { title, subject, concepts } = await mapNotes(ai, await model(), source, store.subjects())
     if (!concepts.length) throw new Error("We couldn't find an idea to teach in that. Try notes that explain something.")
     const id = store.addCourse({ title, notes: source, concepts: concepts.map((c) => ({ ...c, subject, visual: c.picture !== 'none' })) }, now())
     return start(id, minutes)
@@ -165,7 +166,7 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
     })
   }
 
-  const decision = (courseId: string): Decision => decide(store.course(courseId), store.events(courseId), now())
+  const decision = (courseId: string): Decision => decide({ ...store.course(courseId), elsewhere: elsewhere(store, courseId) }, store.events(courseId), now())
 
   async function mark(courseId: string, step: Step) {
     if ((step.kind !== 'question' && step.kind !== 'followUp') || !step.submitted) return

@@ -10,7 +10,7 @@ export type Concept = {
   visual: boolean
 }
 export type Estimate = { method: Method; chance: number; tries: number }
-type Outcome = { method: Method; situation: Situation; subject: string; passed: boolean }
+export type Outcome = { method: Method; situation: Situation; subject: string; passed: boolean }
 
 // Teaching defaults, not measurements: examples suit beginners, contrast suits misconceptions.
 const DEFAULTS: Record<Situation, Record<Method, number>> = {
@@ -25,7 +25,7 @@ export const CLAIM_TRIES = 5
 const CLAIM_PROBABILITY = 0.8
 
 /** For each time a concept was taught: did the student then pass without help? */
-function outcomes(events: Event[], concepts: Concept[]): Outcome[] {
+export function outcomes(events: Event[], concepts: Concept[]): Outcome[] {
   return concepts.flatMap(({ id, subject }) => {
     const { attempts } = readConcept(events, id)
     return events.flatMap((taught): Outcome[] => {
@@ -36,8 +36,8 @@ function outcomes(events: Event[], concepts: Concept[]): Outcome[] {
   })
 }
 
-export function estimateMethods(events: Event[], concepts: Concept[], concept: Concept, situation: Situation): Estimate[] {
-  const seen = outcomes(events, concepts).filter((o) => o.situation === situation)
+export function estimateMethods(all: Outcome[], concept: Concept, situation: Situation): Estimate[] {
+  const seen = all.filter((o) => o.situation === situation)
   return (Object.entries(DEFAULTS[situation]) as [Method, number][])
     .filter(([method]) => method !== 'visual' || concept.visual)
     .map(([method, fallback]) => {
@@ -60,18 +60,16 @@ export function pickMethod(estimates: Estimate[], avoid?: Method): Method {
   return allowed.filter((e) => e.chance > best - CLOSE).sort((a, b) => a.tries - b.tries || b.chance - a.chance)[0].method
 }
 
-const tally = (seen: Outcome[]) =>
+/** What happened after each way of teaching, as plain counts. */
+export const tally = (seen: Outcome[]) =>
   (['workedExample', 'visual', 'explanation'] as const).map((method) => {
     const mine = seen.filter((o) => o.method === method)
     return { method, tries: mine.length, passed: mine.filter((o) => o.passed).length }
   })
 
-/** What happened after each way of teaching, as plain counts. */
-export const methodResults = (events: Event[], concepts: Concept[]) => tally(outcomes(events, concepts))
-
 /** What may be said about how this student learns, or null while there is too little evidence. */
-export function methodClaim(events: Event[], concepts: Concept[], subject: string, situation: Situation) {
-  const seen = outcomes(events, concepts).filter((o) => o.subject === subject && o.situation === situation)
+export function methodClaim(all: Outcome[], subject: string, situation: Situation) {
+  const seen = all.filter((o) => o.subject === subject && o.situation === situation)
   const tried = tally(seen)
     .filter((m) => m.tries >= CLAIM_TRIES)
     .sort((a, b) => b.passed / b.tries - a.passed / a.tries)

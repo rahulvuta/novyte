@@ -1,8 +1,13 @@
 // Chooses the next step. No AI, clock or randomness, so the same history always gives the same decision.
 import { isSlip, isSolid, needsFollowUp, readConcept, type ConceptEvent, type Event, type Method, type Question, type Situation } from './evidence.ts'
-import { estimateMethods, pickMethod, type Concept, type Estimate } from './methods.ts'
+import { estimateMethods, outcomes, pickMethod, type Concept, type Estimate, type Outcome } from './methods.ts'
 
-export type Course = { concepts: Concept[]; testAt?: number }
+export type Course = {
+  concepts: Concept[]
+  testAt?: number
+  /** How teaching went in the student's other courses. */
+  elsewhere?: Outcome[]
+}
 
 /** Why each decision was made, in the words the student sees. */
 export const REASONS = {
@@ -142,7 +147,7 @@ export function decide(course: Course, events: Event[], now: number): Decision {
     }
 
     function teach(reason: Reason, situation: Situation, avoid?: Method | 'repair'): Decision {
-      const considered = estimateMethods(events, course.concepts, concept, situation)
+      const considered = estimateMethods([...(course.elsewhere ?? []), ...outcomes(events, course.concepts)], concept, situation)
       const method = pickMethod(considered, avoid === 'repair' ? undefined : avoid)
       const before = latest?.after?.method
       if (reason === 'notYet' && before && before !== 'repair' && before !== method) reason = 'switchMethod'

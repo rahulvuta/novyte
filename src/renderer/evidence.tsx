@@ -171,7 +171,7 @@ function Answer({ answer: a }: { answer: Shown }) {
 const WAYS = { workedExample: 'Worked examples', visual: 'Pictures you can move', explanation: 'Explanations' }
 const WHEN: Record<Situation, string> = { newIdea: 'When an idea is new', misconception: 'When a wrong idea is in the way', slip: 'When you slip on the steps' }
 
-function Methods({ evidence: { methods, claims } }: { evidence: EvidenceData }) {
+function Methods({ evidence: { methods, claims, subject } }: { evidence: EvidenceData }) {
   return (
     <>
       <Heading>What helps you learn</Heading>
@@ -199,7 +199,7 @@ function Methods({ evidence: { methods, claims } }: { evidence: EvidenceData }) 
           </li>
         ))}
       </ul>
-      <p className="fine">Counts lessons in this course only.</p>
+      <p className="fine">Counts every {subject} course you’ve studied. Results from other subjects count half when Novyte picks how to teach you.</p>
     </>
   )
 }

@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, session, shell } from 'electron'
+import { readConcept } from '../core/evidence.ts'
 import { createAi } from './ai.ts'
 import { createAuth, type Account, type AccountStore } from './auth.ts'
 import { answerMessage, type Handlers, type Home } from './bridge.ts'
@@ -63,8 +64,9 @@ function start() {
     return screen
   }
   const count = ({ id, title }: { id: string; title: string }) => {
-    const { ideas } = readEvidence(store, id)
-    return { id, title, ideas: ideas.length, shown: ideas.filter((i) => i.status === 'verified' || i.status === 'retained').length }
+    const events = store.events(id)
+    const states = store.course(id).concepts.map((c) => readConcept(events, c.id).status)
+    return { id, title, ideas: states.length, shown: states.filter((s) => s === 'verified' || s === 'retained').length }
   }
   const home = async (): Promise<Home> => {
     studying = undefined

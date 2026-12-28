@@ -361,3 +361,29 @@ test('a saved copy holds everything, and deleting leaves nothing behind in the f
   assert.deepEqual(store.everything(), [])
   assert.doesNotMatch(saved(), /PRIVATE-WORDS|Integration by parts/)
 })
+
+test('what helped in one course is used in the next', async () => {
+  says.reading = reading('unclear')
+  const wrong = () => ((says.reading = () => ({ ...reading('unclear')(), answerIsRight: false })), undefined)
+  wrong()
+  const teachAfterMiss = async () => {
+    const s = await answer(await begin(), 'x^2', 'guess')
+    is(await lesson.next(s.courseId), 'lesson')
+    return s.courseId
+  }
+  const method = (id: string) => (store.step(id) as { method?: string }).method
+  const first = await teachAfterMiss()
+  assert.equal(method(first), 'workedExample')
+  const check = await lesson.act(first, store.step(first)!.id, { type: 'read' })
+  await answer(check.step ? check : await lesson.next(first), 'x^2', 'guess')
+
+  assert.equal(method(await teachAfterMiss()), 'explanation', 'the worked example didn’t help last time')
+  const [example] = readEvidence(store, first).methods
+  assert.deepEqual([example.tries, example.passed], [1, 0])
+  const map = says.map_notes
+  says.map_notes = (notes) => ({ ...map(notes), subject: 'Psychology ' })
+  clock += MIN
+  const other = readEvidence(store, (await begin()).courseId)
+  assert.deepEqual([other.subject, other.methods[0].tries], ['psychology', 0], 'other subjects are not shown as this one')
+  assert.deepEqual(store.subjects(), ['psychology', 'calculus'])
+})

@@ -1,6 +1,6 @@
 // What the evidence page shows: the engine's own reading of the saved history, next to the words it was based on.
 import { needsFollowUp, readConcept, type ConceptState, type Question, type Reasoning, type Situation, type Taught } from '../core/evidence.ts'
-import { methodClaim, methodResults } from '../core/methods.ts'
+import { methodClaim, outcomes, tally, type Outcome } from '../core/methods.ts'
 import type { Store } from './store.ts'
 
 export type Shown = {
@@ -25,13 +25,21 @@ export type Evidence = {
   courseId: string
   title: string
   ideas: (Pick<ConceptState, 'status' | 'proof' | 'dueAt'> & { id: string; name: string; answers: Shown[] })[]
-  methods: ReturnType<typeof methodResults>
+  subject: string
+  /** From every course in this subject. */
+  methods: ReturnType<typeof tally>
   claims: (NonNullable<ReturnType<typeof methodClaim>> & { situation: Situation })[]
 }
+
+/** How teaching went in every course but this one. */
+export const elsewhere = (store: Store, courseId: string): Outcome[] =>
+  store.courses().flatMap(({ id }) => (id === courseId ? [] : outcomes(store.events(id), store.course(id).concepts)))
 
 export function readEvidence(store: Store, courseId: string): Evidence {
   const { title, concepts } = store.course(courseId)
   const events = store.events(courseId)
+  const { subject } = concepts[0]
+  const results = [...elsewhere(store, courseId), ...outcomes(events, concepts)]
   return {
     courseId,
     title,
@@ -59,9 +67,10 @@ export function readEvidence(store: Store, courseId: string): Evidence {
       })
       return { id, name, status, proof, dueAt, answers }
     }),
-    methods: methodResults(events, concepts),
+    subject,
+    methods: tally(results.filter((r) => r.subject === subject)),
     claims: (['newIdea', 'misconception', 'slip'] as const).flatMap((situation) => {
-      const claim = methodClaim(events, concepts, concepts[0].subject, situation)
+      const claim = methodClaim(results, subject, situation)
       return claim ? [{ ...claim, situation }] : []
     }),
   }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { decide, type Course } from '../src/core/decide.ts'
 import { readConcept, type Answered, type Event, type FollowedUp, type Taught } from '../src/core/evidence.ts'
-import { methodClaim, methodResults, type Concept } from '../src/core/methods.ts'
+import { methodClaim, outcomes, tally, type Concept } from '../src/core/methods.ts'
 
 const MIN = 60_000
 const DAY = 86_400_000
@@ -219,12 +219,19 @@ test('a failing method loses its place, and results in another subject count for
   }
   assert.equal(method('a'), '0.480')
   assert.equal(method('psych'), '0.533')
+
+  const elsewhere = outcomes(history(...failed('b')), concepts)
+  const fresh = (subject: string) => {
+    const d = next(history({ ...probe, ...wrong }), { concepts: [concept('a', { subject })], elsewhere })
+    return d.move === 'teach' ? d.considered.find((e) => e.method === 'workedExample')!.chance.toFixed(3) : ''
+  }
+  assert.deepEqual([fresh('calculus'), fresh('psychology')], ['0.480', '0.533'], 'the same from another course')
 })
 
 test('nothing is claimed about how a student learns until the evidence is there', () => {
   const results = (method: Taught['method'], passes: number, fails: number) =>
     [...Array(passes).fill({}), ...Array(fails).fill(wrong)].flatMap((answer) => [taught(method), answer])
-  const claim = (...parts: Part[]) => methodClaim(history(...parts), course.concepts, 'calculus', 'newIdea')
+  const claim = (...parts: Part[]) => methodClaim(outcomes(history(...parts), course.concepts), 'calculus', 'newIdea')
   assert.equal(claim(...results('visual', 9, 0)), null, 'nothing to compare with')
   assert.equal(claim(...results('visual', 4, 0), ...results('explanation', 0, 9)), null, 'four tries')
   assert.equal(claim(...results('visual', 3, 2), ...results('explanation', 2, 3)), null, 'too close')
@@ -246,7 +253,7 @@ test('the evidence says which proof is missing, and how sure each answer left us
 
 test('results of teaching count only the first answer that settles it', () => {
   const events = history(wrong, taught('workedExample'), { hints: 1 }, {}, wrong, taught('visual'), wrong, taught('explanation'))
-  assert.deepEqual(methodResults(events, course.concepts), [
+  assert.deepEqual(tally(outcomes(events, course.concepts)), [
     { method: 'workedExample', tries: 1, passed: 1 },
     { method: 'visual', tries: 1, passed: 0 },
     { method: 'explanation', tries: 0, passed: 0 },
