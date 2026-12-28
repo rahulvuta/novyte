@@ -32,8 +32,9 @@ export function rule(claims: Claim[], verdicts: Verdict[], notes: string): Rulin
   })
 }
 
+/** Every sentence must be there word for word, but they may come from different places: ChatGPT often joins two. */
 export function quoteIsReal(quote: string, notes: string): boolean {
-  return normalize(quote).length >= MIN_QUOTE && saidIn(quote, notes)
+  return normalize(quote).length >= MIN_QUOTE && (saidIn(quote, notes) || quote.trim().split(/(?<=[.!?])\s+/).every((sentence) => saidIn(sentence, notes)))
 }
 
 /** Whether these exact words appear, however short. */

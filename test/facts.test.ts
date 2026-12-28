@@ -38,3 +38,9 @@ test('the notes are blamed only when they really say the wrong thing', () => {
 test('quotes match across PDF line breaks and curly quotes', () => {
   assert.equal(quoteIsReal('removes something unpleasant, so the behavior "happens more"', notes), true)
 })
+
+test('a quote may join sentences from different places, but every one must be there', () => {
+  assert.equal(quoteIsReal('Punishment makes a behavior happen less.\nNegative reinforcement removes something unpleasant, so the behavior "happens more".', notes), true)
+  assert.equal(quoteIsReal('Punishment makes a behavior happen less. Skinner proved this in 1938.', notes), false)
+  assert.equal(quoteIsReal('Punishment removes something unpleasant.', notes), false, 'words from two sentences are not a sentence')
+})

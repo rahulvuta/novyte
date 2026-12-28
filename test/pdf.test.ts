@@ -47,6 +47,17 @@ test('pages are read until the notes are full, and pages without words are named
   assert.deepEqual(await readPages(pages, 2, 2, 30_000), { text: '', to: 2, unreadable: [2] })
 })
 
+test('what is printed on every page stays out of the sentences, and is kept only once', async () => {
+  const page = (n: number): Placed[] => [
+    [n % 2 ? 'Biology 2e' : 'Chapter 5', 50, 780], [`Idea ${n} fills the first line,`, 50, 700], ['Cookie', 60, 684, 8], ['Settings', 90, 684, 8], [`and idea ${n} carries on below the banner.`, 50, 680], ['True', 50, 640], [`${n}`, n > 9 ? 290 : 296, 30],
+  ]
+  const text = (n: number) => `Idea ${n} fills the first line,\nand idea ${n} carries on below the banner.\n\nTrue`
+  const clean = await readPages(await reader(Array.from({ length: 10 }, (_, i) => page(i + 1))), 1, 10, 30_000)
+  assert.equal(clean.text, Array.from({ length: 10 }, (_, i) => text(i + 1) + (['\n\nBiology 2e\n\nCookie Settings', '\n\nChapter 5'][i] ?? '')).join('\n\n'))
+  const two = await readPages(await reader([page(1), page(2)]), 1, 2, 30_000)
+  assert.match(two.text, /Biology 2e[^]*Cookie/, 'two pages are too few to tell')
+})
+
 test('meaningless codes are not words', () => {
   assert.ok(readable('Reinforcement makes a behavior more likely.'))
   assert.ok(readable('强化使行为更有可能发生，惩罚使行为更不可能发生，这就是操作性条件反射。'))

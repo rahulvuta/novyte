@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
 import { changes, layOut, plotGraph, tidy, type Causes, type Change, type Graph, type Picture as Shown, type Plot } from '../core/pictures.ts'
 import type { Guess } from '../main/tasks/teach-picture.ts'
 import { Maths } from './maths.tsx'
@@ -299,9 +299,15 @@ function CausesStage({ causes, live, control, onSeen }: { causes: Causes } & Mov
   const [tried, setTried] = useState<string[]>([])
   const [ref, width] = useWidth()
   const rows = useMemo(() => layOut(causes), [causes])
+  // Long names need taller boxes. All of them grow together, and never shrink back, so a flip can't make the picture jump twice.
+  const [tallest, setTallest] = useState(0)
+  useLayoutEffect(() => {
+    const boxes = ref.current?.querySelectorAll<HTMLElement>('.cause, .effect') ?? []
+    setTallest((was) => Math.max(was, ...[...boxes].map((b) => b.offsetHeight)))
+  }, [ref, width, on])
   if (typeof rows === 'string') return null
   const now = changes(causes, on)
-  const tall = width < 480 ? 116 : 92
+  const tall = Math.max(width < 480 ? 116 : 92, tallest)
   const wide = Math.min(250, width / Math.max(...rows.map((r) => r.length)) - 14)
 
   // Keep each thing under what causes it, so links cross as little as possible.
@@ -323,7 +329,7 @@ function CausesStage({ causes, live, control, onSeen }: { causes: Causes } & Mov
   }
   const box = (id: string): CSSProperties => {
     const { x, y, row } = spots.get(id)!
-    return { left: x - wide / 2, top: y, width: wide, height: tall, '--wait': `${row * 320 - 60}ms` } as CSSProperties
+    return { left: x - wide / 2, top: y, width: wide, minHeight: tall, '--wait': `${row * 320 - 60}ms` } as CSSProperties
   }
   return (
     <figure>

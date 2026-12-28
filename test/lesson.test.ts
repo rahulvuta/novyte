@@ -51,6 +51,7 @@ beforeEach(() => {
     questions: ({ write }) => ({ questions: write.map((q: string) => item(q, ++written)) }),
     solve: (questions) => ({ answers: questions.map((q: any) => ({ id: q.id, working: '', answer: 'e^x (x - 1)' })) }),
     fact_check: ({ statements }) => ({ verdicts: statements.map((s: any) => ({ id: s.id, working: '', verdict: 'supported', quoteSaysThis: s.quote ? true : null, correction: null })) }),
+    confirm_mistakes: (doubted) => ({ results: doubted.map((d: any) => ({ id: d.id, working: '', realMistake: true })) }),
     lesson: () => ({ title: 'Why simpler wins', parts: [{ text: 'First part.', quote: null }, { text: 'Second part.', quote: null }] }),
     reading: reading('sound', 'x gets simpler'),
   }
@@ -230,6 +231,24 @@ test('a mistake in the notes is reported, and those notes are never used to teac
   says.lesson = () => ({ title: 'T', parts: [{ text: 'First part.', quote: null }] })
   s = await lesson.next(s.courseId)
   assert.deepEqual(is(s, 'lesson').notesMistakes, [{ says: bad, correct: 'The true version.' }])
+})
+
+test('notes are not called wrong over a simplification every textbook makes', async () => {
+  says.fact_check = ({ statements }) => ({ verdicts: statements.map((s: any) => ({ id: s.id, working: '', verdict: s.text.startsWith('Choose u') || s.text === 'Second part.' ? 'contradicted' : 'supported', quoteSaysThis: null, correction: 'Usually, choose u to be simpler.' })) })
+  let referee: any
+  says.confirm_mistakes = (doubted) => ((referee = doubted), { results: doubted.map((d: any) => ({ id: d.id, working: '', realMistake: false })) })
+  const s = await lesson.next((await answer(await begin(), '', '')).courseId)
+  assert.deepEqual(referee.map((d: any) => [d.says, d.objection]), [['Choose u to be the part that gets simpler', 'Usually, choose u to be simpler.']])
+  assert.deepEqual([is(s, 'lesson').notesMistakes, is(s, 'lesson').lesson.notesOnly], [[], true], 'and they can still stand in for a lesson that failed')
+})
+
+test('a written answer is judged on the reason inside it, not on an empty box', async () => {
+  const written = says.questions
+  says.questions = (input) => ({ questions: written(input).questions.map((q: any) => ({ ...q, kind: 'words' })) })
+  let sent: any
+  says.reading = (input) => ((sent = input), reading('sound', 'gets simpler')())
+  await answer(await begin(), 'x, because it gets simpler', '')
+  assert.ok(!('why' in sent.student))
 })
 
 test('a student who never needs a lesson still hears about a mistake in their notes', async () => {

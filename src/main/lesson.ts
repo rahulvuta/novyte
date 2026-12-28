@@ -9,7 +9,7 @@ import { summarize } from '../core/summary.ts'
 import { AiError, type Ai } from './ai.ts'
 import { elsewhere } from './evidence.ts'
 import type { NotesMistake, SavedCourse, SavedItem, SavedResponse, Step, Store } from './store.ts'
-import { checkFacts } from './tasks/check-facts.ts'
+import { checkFacts, confirmMistakes } from './tasks/check-facts.ts'
 import { mapNotes } from './tasks/map-notes.ts'
 import { checkAnswer, explained, readAnswer } from './tasks/read-answer.ts'
 import { recheckLesson, teachWithPicture } from './tasks/teach-picture.ts'
@@ -338,11 +338,13 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
       const sentences = concepts.map((c) => c.quote.split(/(?<=[.!?])\s+/))
       const claims = sentences.flatMap((list, c) => list.map((text, i) => ({ id: `${c}-${i}`, text, quote: null })))
       const { rulings } = await checkFacts(ai, { model: await model(), claims, notes: '', context: 'Sentences from a student’s own notes, in order.' })
+      const doubted = claims.flatMap(({ id, text }, i) => (rulings[i].reason === 'contradicted' ? [{ id, says: text, objection: rulings[i].correction ?? '' }] : []))
+      const wrong = await confirmMistakes(ai, await model(), doubted)
       const results = new Map(rulings.map((r) => [r.id, r]))
       store.setConcepts(courseId, concepts.map((concept, c) => {
         const mine = sentences[c].map((says, i) => ({ says, ruling: results.get(`${c}-${i}`)! }))
-        const mistakes = mine.filter((m) => m.ruling.reason === 'contradicted').map((m) => ({ says: m.says, correct: m.ruling.correction ?? '' }))
-        return { ...concept, notesCheck: { ok: mine.every((m) => m.ruling.show), mistakes } }
+        const mistakes = mine.filter((m) => wrong.has(m.ruling.id)).map((m) => ({ says: m.says, correct: m.ruling.correction ?? '' }))
+        return { ...concept, notesCheck: { ok: mine.every((m) => m.ruling.show || (m.ruling.reason === 'contradicted' && !wrong.has(m.ruling.id))), mistakes } }
       }))
     })().finally(() => checkingNotes.delete(courseId))
     checkingNotes.set(courseId, job)

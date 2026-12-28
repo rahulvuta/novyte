@@ -18,6 +18,10 @@ const CLOSE = 3
 /** The widest fraction, in letter heights. Anything wider is two lines of text. */
 const WIDEST = 20
 const FEWEST_LETTERS = 20
+/** Text in the same spot on this many pages, and this share of them, is a header, a footer or a banner. Facing pages can take turns. */
+const REPEATS = 3
+const REPEAT_SHARE = 0.4
+const MIN_REPEAT = 6
 
 // shortcut: roots, matrices and fractions inside fractions still come out loose, and the window says to check formulas. Rebuild those if students keep fixing them by hand.
 export function pageText(runs: Run[]): string {
@@ -170,6 +174,39 @@ export function readable(text: string): boolean {
   return letters >= FEWEST_LETTERS && codes < 0.1 * seen.length
 }
 
+const PAGE_NUMBER = /^\W*(page\s*)?\d+(\s*(of|\/)\s*\d+)?\W*$/i
+
+/** Splits off what is printed on page after page, so it can't get mixed into the sentences around it. "once" has it for the first page it is on, because it might be a formula or a title. */
+export function withoutRepeats(pages: Run[][]): { own: Run[]; once: Run[] }[] {
+  const spots = pages.map((runs) => {
+    const ys = runs.filter((r) => r.str.trim()).map((r) => r.transform[5])
+    const [top, bottom] = [Math.max(...ys), Math.min(...ys)]
+    return runs.map(({ str, transform: [, , , , x, y] }) => {
+      const text = str.trim()
+      const atEdge = y > top - 2 || y < bottom + 2
+      const number = atEdge && PAGE_NUMBER.test(text)
+      return { text, number, sure: atEdge || text.length >= MIN_REPEAT, key: number ? `# ${Math.round(y)}` : `${text} ${Math.round(x)} ${Math.round(y)}` }
+    })
+  })
+  const seen = new Map<string, number>()
+  for (const page of spots) for (const key of new Set(page.map((s) => s.key))) seen.set(key, (seen.get(key) ?? 0) + 1)
+  const had = new Set<string>()
+  return pages.map((runs, p) => {
+    const own: Run[] = []
+    const once: Run[] = []
+    let after = false
+    runs.forEach((run, i) => {
+      const { text, number, sure, key } = spots[p][i]
+      // A short word can land in the same spot by chance, unless it carries on from something repeated, like a power.
+      if (text) after = seen.get(key)! >= Math.max(REPEATS, REPEAT_SHARE * pages.length) && (sure || after)
+      if (!after) own.push(run)
+      else if (!number && !had.has(key)) once.push(run)
+    })
+    for (const { key } of spots[p]) had.add(key)
+    return { own, once }
+  })
+}
+
 export type Pages = { text: string; /** The last page that fitted. */ to: number; unreadable: number[] }
 
 /** Reads pages in order until the notes are full. */
@@ -177,8 +214,12 @@ export async function readPages(read: (page: number) => Promise<Run[]>, from: nu
   const pages: string[] = []
   const unreadable: number[] = []
   let used = 0
+  const runs: Run[][] = []
+  for (let page = from; page <= to; page++) runs.push(await read(page))
+  const clean = withoutRepeats(runs)
   for (let page = from; page <= to; page++) {
-    const text = pageText(await read(page))
+    const { own, once } = clean[page - from]
+    const text = [pageText(own), pageText(once)].filter(Boolean).join('\n\n')
     if (!readable(text)) {
       unreadable.push(page)
       continue

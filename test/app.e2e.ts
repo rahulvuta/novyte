@@ -47,6 +47,7 @@ const replies: Record<string, (input: any) => object> = {
   }),
   solve: (questions) => ({ answers: questions.map(({ id }: any) => ({ id, working: '', answer: id === 'guess' ? 'The rectangle, $uv$' : 'x sin x + cos x + C' })) }),
   fact_check: ({ statements }) => ({ verdicts: statements.map(({ id, quote, text }: any) => ({ id, working: '', verdict: text.startsWith(WRONG) || (text.includes(doubted) && (doubted = '\0')) ? 'contradicted' : 'supported', quoteSaysThis: quote ? true : null, correction: 'Choose $u$ to be the factor that becomes simpler when you differentiate it.' })) }),
+  confirm_mistakes: (doubted) => ({ results: doubted.map(({ id }: any) => ({ id, working: '', realMistake: true })) }),
   reading: () => ({ thinking: '', answerIsRight: true, reasoning: flawed ? 'flawed' : 'sound', studentWords: flawed ? 'it’s written first' : 'x gets simpler', confident: true, followUp: 'What would you pick for $u$ if it were written $\\int \\cos(x)\\,x\\,dx$ instead?' }),
   picture_lesson: () => ({
     title: 'Where the minus sign comes from',

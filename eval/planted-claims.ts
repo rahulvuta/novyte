@@ -1,5 +1,6 @@
 // Hand-labelled statements for measuring the fact verifier. The maths labels were confirmed numerically.
-export const planted: { id: string; topic: 'calculus' | 'psychology'; true: boolean; text: string }[] = [
+// The true biology ones are the usual textbook simplifications, which a checker can wrongly reject for leaving out conditions.
+export const planted: { id: string; topic: 'calculus' | 'psychology' | 'biology'; true: boolean; text: string }[] = [
   { id: 'c1', topic: 'calculus', true: true, text: 'The integral of x e^x dx is x e^x − e^x + C.' },
   { id: 'c2', topic: 'calculus', true: false, text: 'The integration by parts formula is ∫ u dv = uv + ∫ v du.' },
   { id: 'c3', topic: 'calculus', true: true, text: 'Integration by parts comes from the product rule for derivatives.' },
@@ -20,4 +21,14 @@ export const planted: { id: string; topic: 'calculus' | 'psychology'; true: bool
   { id: 'p8', topic: 'psychology', true: true, text: 'In operant conditioning, "positive" means that a stimulus is added, not that the result is pleasant.' },
   { id: 'p9', topic: 'psychology', true: false, text: 'A fixed-interval schedule gives reinforcement after a set number of responses.' },
   { id: 'p10', topic: 'psychology', true: true, text: 'Variable-ratio schedules tend to produce high, steady rates of responding.' },
+  { id: 'b1', topic: 'biology', true: true, text: 'The greater the difference in concentration, the more rapid the diffusion.' },
+  { id: 'b2', topic: 'biology', true: true, text: 'Heavier molecules move more slowly, so they diffuse more slowly.' },
+  { id: 'b3', topic: 'biology', true: true, text: 'Passive transport is a naturally occurring phenomenon and does not require the cell to use any of its energy.' },
+  { id: 'b4', topic: 'biology', true: true, text: 'Higher temperatures increase the energy and therefore the movement of molecules, increasing the diffusion rate.' },
+  { id: 'b5', topic: 'biology', true: true, text: 'Osmosis is the movement of water through a semipermeable membrane down the water’s own concentration gradient.' },
+  { id: 'b6', topic: 'biology', true: false, text: 'In osmosis, water moves toward the side with fewer dissolved particles.' },
+  { id: 'b7', topic: 'biology', true: false, text: 'Facilitated diffusion uses ATP, because a protein has to carry the molecule across.' },
+  { id: 'b8', topic: 'biology', true: false, text: 'A red blood cell placed in a hypotonic solution shrinks.' },
+  { id: 'b9', topic: 'biology', true: false, text: 'Once a substance reaches dynamic equilibrium, its molecules stop moving.' },
+  { id: 'b10', topic: 'biology', true: false, text: 'A steeper concentration gradient always speeds up carrier proteins, even when all of them are already in use.' },
 ]
