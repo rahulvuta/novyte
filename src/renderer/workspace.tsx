@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Name } from '../main/bridge.ts'
 import type { Action, Screen } from '../main/lesson.ts'
 import type { Problem } from './main.tsx'
@@ -10,7 +10,8 @@ type Step = NonNullable<Screen['step']>
 type Of<K extends Step['kind']> = Extract<Step, { kind: K }>
 type Draft = Step['draft']
 type About = Extract<Action, { type: 'looksWrong' }>['about']
-type Does = { act: (action: Action) => void; draft: (draft: Draft) => void; busy: boolean; /** What is being checked again, if that is why we are busy. */ rechecking?: About }
+type Again = About | 'meaning'
+type Does = { act: (action: Action) => void; draft: (draft: Draft) => void; busy: boolean; /** What is being looked at again, if that is why we are busy. */ rechecking?: Again }
 
 export function Workspace(props: {
   screen: Screen
@@ -26,12 +27,17 @@ export function Workspace(props: {
 }) {
   const { screen, problem } = props
   const { step, feedback, withdrawn } = screen
-  const [doubted, setDoubted] = useState<About>()
+  const [doubted, setDoubted] = useState<Again>()
   const busy = props.busy !== undefined
   const act = (action: Action) => {
-    setDoubted(action.type === 'looksWrong' ? action.about : undefined)
+    setDoubted(action.type === 'looksWrong' ? action.about : action.type === 'rephrase' ? 'meaning' : undefined)
     props.act(action)
   }
+  // A failed rewording is still in its box, with its own button to send it again.
+  const retry = step && doubted === 'meaning' ? undefined : () => (step && doubted && doubted !== 'meaning' ? act({ type: 'looksWrong', about: doubted }) : props.retry())
+  const notice = <Notice problem={problem} retry={retry} reconnect={props.reconnect} />
+  // Next to what the student pressed, so it isn't out of sight below a long lesson.
+  const beside = step && feedback && (doubted === 'answer' || doubted === 'meaning')
   const does = { act, draft: props.draft, busy, rechecking: props.busy === 'act' ? doubted : undefined }
   return (
     <>
@@ -63,9 +69,9 @@ export function Workspace(props: {
               {step.kind === 'finish' && <Finish step={step} again={props.again} evidence={props.evidence} leave={props.leave} busy={busy} />}
             </>
           )}
-          <Notice problem={problem} retry={() => (step && doubted ? act({ type: 'looksWrong', about: doubted }) : props.retry())} reconnect={props.reconnect} />
+          {!beside && notice}
         </section>
-        {feedback && (step || withdrawn?.about !== 'lesson') && <Feedback feedback={feedback} canDoubt={!!step} {...does} />}
+        {feedback && (step || withdrawn?.about !== 'lesson') && <Feedback key={feedback.question} feedback={feedback} canDoubt={!!step} notice={beside && notice} {...does} />}
         {withdrawn?.about === 'answer' && (
           <aside className="feedback" aria-live="polite">
             <h2>We took that question back.</h2>
@@ -261,6 +267,40 @@ function Lesson({ step, act, busy, rechecking }: Does & { step: Of<'lesson'> }) 
   )
 }
 
+/** Sits under the student's own words, and lets them carry on writing on the same sheet. */
+function Rephrase({ act, busy, rechecking }: Omit<Does, 'draft'>) {
+  const [open, setOpen] = useState<boolean>()
+  const [text, setText] = useState('')
+  if (!open) {
+    return (
+      <div className="doubt">
+        <button type="button" className="link" onClick={() => setOpen(true)} disabled={busy} autoFocus={open === false}>
+          That’s not what I meant
+        </button>
+      </div>
+    )
+  }
+  return (
+    <form
+      className="meant"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (text.trim()) act({ type: 'rephrase', text })
+      }}
+    >
+      <textarea className="sheet" aria-label="What you meant" placeholder="Put it another way" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={submitOnCommandEnter} disabled={busy} autoFocus />
+      <div className="actions">
+        <button className="primary" disabled={busy || !text.trim()}>
+          {rechecking === 'meaning' ? 'Reading it again…' : 'Read it again'}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} disabled={busy}>
+          Never mind
+        </button>
+      </div>
+    </form>
+  )
+}
+
 function Doubt({ about, heldUp, act, busy, rechecking }: Omit<Does, 'draft'> & { about: About; heldUp: boolean }) {
   return (
     <div className="doubt" aria-live="polite">
@@ -367,15 +407,16 @@ function Finish({ step, again, evidence, leave, busy }: { step: Of<'finish'>; ag
   )
 }
 
-export function verdict({ answer, reasoning }: Pick<NonNullable<Screen['feedback']>, 'answer' | 'reasoning'>): string {
+export function verdict({ answer, reasoning, rephrased }: Pick<NonNullable<Screen['feedback']>, 'answer' | 'reasoning' | 'rephrased'>): string {
   if (answer === 'blank') return 'That’s fine. Now we know where to start.'
   if (answer === 'wrong') return reasoning === 'sound' ? 'Your thinking works. Something small went wrong.' : 'Not quite.'
   if (reasoning === 'flawed') return 'Right answer, but this reason won’t always work.'
   if (reasoning === 'unclear') return 'Right answer. It isn’t clear yet how you got there.'
+  if (rephrased) return 'Right, and now it’s clear what you meant.'
   return reasoning === 'sound' ? 'Right, and your reasoning holds up.' : 'Right.'
 }
 
-function Feedback({ feedback, canDoubt, ...does }: Omit<Does, 'draft'> & { feedback: NonNullable<Screen['feedback']>; canDoubt: boolean }) {
+function Feedback({ feedback, canDoubt, notice, ...does }: Omit<Does, 'draft'> & { feedback: NonNullable<Screen['feedback']>; canDoubt: boolean; notice: ReactNode }) {
   const { yours, words, reasoning } = feedback
   const flawed = reasoning === 'flawed'
   return (
@@ -396,6 +437,10 @@ function Feedback({ feedback, canDoubt, ...does }: Omit<Does, 'draft'> & { feedb
           )}
         </blockquote>
       )}
+      {canDoubt && feedback.canRephrase && <Rephrase {...does} />}
+      {notice}
+      {feedback.rephrased && reasoning !== 'sound' && <p className="doubt">We read it again with what you added. If that’s still not it, your next answer is another chance.</p>}
+      {feedback.rephrased && reasoning === 'sound' && feedback.answer === 'right' && <p className="doubt">You wrote this after seeing the answer, so it clears things up but doesn’t count as proof.</p>}
       {feedback.answer !== 'right' && (
         <p>
           The answer is <Maths>{feedback.rightAnswer}</Maths>

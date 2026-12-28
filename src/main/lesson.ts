@@ -3,15 +3,15 @@ import { randomUUID } from 'node:crypto'
 import { toLatex } from '../core/answers.ts'
 import { decide, REASONS, timeLeft, type Decision } from '../core/decide.ts'
 import { pickMethod } from '../core/methods.ts'
-import { needsFollowUp, readConcept, type ConceptState, type Event, type Question, type Reasoning } from '../core/evidence.ts'
+import { needsFollowUp, readConcept, type Attempt, type ConceptState, type Event, type Question, type Reasoning } from '../core/evidence.ts'
 import { MAX_NOTES } from '../core/pdf-text.ts'
 import { summarize } from '../core/summary.ts'
 import { AiError, type Ai } from './ai.ts'
 import { elsewhere } from './evidence.ts'
-import type { NotesMistake, SavedCourse, SavedItem, Step, Store } from './store.ts'
+import type { NotesMistake, SavedCourse, SavedItem, SavedResponse, Step, Store } from './store.ts'
 import { checkFacts } from './tasks/check-facts.ts'
 import { mapNotes } from './tasks/map-notes.ts'
-import { readAnswer } from './tasks/read-answer.ts'
+import { checkAnswer, explained, readAnswer } from './tasks/read-answer.ts'
 import { recheckLesson, teachWithPicture } from './tasks/teach-picture.ts'
 import { teach, type Lesson } from './tasks/teach.ts'
 import { checkQuestions, writeQuestions } from './tasks/write-questions.ts'
@@ -23,6 +23,7 @@ export type Action =
   | { type: 'read' }
   | { type: 'anotherWay' }
   | { type: 'looksWrong'; about: 'lesson' | 'answer' }
+  | { type: 'rephrase'; text: string }
   | { type: 'setAside' }
   | { type: 'keepGoing' }
 
@@ -32,7 +33,7 @@ export type Screen = {
   title: string
   minutesLeft: number
   path: { id: string; name: string; status: ConceptState['status']; current: boolean }[]
-  feedback?: { question: string; answer: 'right' | 'wrong' | 'blank'; yours: { answer: string; why: string }; words: string; reasoning: Reasoning; rightAnswer: string; why: string; heldUp: boolean }
+  feedback?: { question: string; answer: 'right' | 'wrong' | 'blank'; yours: { answer: string; why: string }; words: string; reasoning: Reasoning; rightAnswer: string; why: string; heldUp: boolean; rephrased: boolean; canRephrase: boolean }
   /** What we just took back after a second check, until the student moves on. */
   withdrawn?: { about: 'answer' } | { about: 'lesson'; said: string[] }
   /** Missing while the next step still has to be written. */
@@ -141,6 +142,8 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
       }
       if (action.type === 'looksWrong') {
         if (!(await recheck(courseId, step, action.about))) return show(courseId)
+      } else if (action.type === 'rephrase') {
+        if (!(await reread(courseId, step, clip(action.text)))) return show(courseId)
       } else if ((action.type === 'answer' && step.kind === 'question') || (action.type === 'more' && step.kind === 'followUp')) {
         const said = action.type === 'answer' ? { answer: clip(action.answer), why: clip(action.why) } : { answer: clip(action.text), why: '' }
         const submitted = { ...step, draft: said, submitted: { at, ...said } }
@@ -191,8 +194,8 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
       })
       return true
     }
-    const item = answered(store.events(courseId))
-    if (step.kind === 'followUp' || !item?.response || item.response.heldUp) return false
+    const item = settled(store.events(courseId))?.item
+    if (!item || item.response.heldUp) return false
     const { response, id, conceptId, ...question } = item
     const holds = await checkQuestions(ai, await model(), [question], concepts.find((c) => c.id === conceptId)!.quote, true)
     if (holds.length) {
@@ -203,6 +206,26 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
     const keep = step.kind === 'question'
     store.together(() => {
       store.addEvent(courseId, { type: 'withdrawn', at: now(), conceptId, itemId: id })
+      if (!keep) store.setStep(courseId, undefined)
+    })
+    return !keep
+  }
+
+  /** Reads an answer again with what the student says they meant. True when the next step has to be decided again. */
+  async function reread(courseId: string, step: Step, meant: string): Promise<boolean> {
+    const last = settled(store.events(courseId))
+    if (!meant.trim() || !last || !canRephrase(last)) return false
+    const { response, ...item } = last.item
+    const { answer, why, more } = response
+    const reading = await readAnswer(ai, await model(), item, { answer, why, more, meant }, more && response.followUp)
+    // Anything but a question already on screen was chosen because of the old reading.
+    const keep = step.kind === 'question'
+    store.together(() => {
+      store.saveResponse(item.id, { ...response, meant, words: reading.words })
+      store.addEvent(courseId, {
+        type: 'followedUp', at: now(), conceptId: item.conceptId, itemId: item.id, reasoning: reading.reasoning, sure: reading.sure, rephrased: true,
+        ...(reading.answer === 'right' && { answer: 'right' }),
+      })
       if (!keep) store.setStep(courseId, undefined)
     })
     return !keep
@@ -284,7 +307,7 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
       const request = {
         concept,
         situation: next.situation,
-        student: item?.response && { question: item.text, answer: item.response.answer, why: [item.response.why, item.response.more].filter(Boolean).join('\n') },
+        student: item?.response && { question: item.text, answer: item.response.answer, why: explained(item.response) },
         rejected: before?.type === 'withdrawn' && 'wrong' in before ? before.wrong : undefined,
       }
       let lesson: Lesson
@@ -421,22 +444,40 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
     return last?.type === 'answered' || last?.type === 'followedUp' ? store.item(last.itemId) : undefined
   }
 
-  /** The result of the answer just given, once there is nothing left to ask about it. */
-  function feedback(events: Event[]): Screen['feedback'] {
+  type Settled = { item: SavedItem & { response: SavedResponse }; attempt: Attempt }
+  /** The answer just given and what we made of it, once there is nothing left to ask about it. */
+  function settled(events: Event[]): Settled | undefined {
     const item = answered(events)
     const attempt = item && readConcept(events, item.conceptId).attempts.findLast((a) => a.itemId === item.id)
-    if (!attempt || !item.response || needsFollowUp(attempt)) return undefined
-    const { answer, why, more, words, heldUp } = item.response
+    return attempt && item.response && !needsFollowUp(attempt) ? { item: { ...item, response: item.response }, attempt } : undefined
+  }
+
+  /** Once per answer, and only where ChatGPT read the student's words and wasn't happy with them. */
+  function canRephrase({ item, attempt }: Settled): boolean {
+    if (attempt.rephrased) return false
+    const { answer, why, more } = item.response
+    // Without a calculated result, whether the answer is right was a reading too.
+    if (attempt.answer === 'wrong' && !checkAnswer(item, answer)) return true
+    return ['flawed', 'unclear'].includes(attempt.reasoning) && (item.kind === 'words' || !!(why || more))
+  }
+
+  function feedback(events: Event[]): Screen['feedback'] {
+    const last = settled(events)
+    if (!last) return undefined
+    const { item, attempt } = last
+    const { answer, words, heldUp } = item.response
     const maths = item.kind === 'maths' ? toLatex(item.answer) : undefined
     return {
       question: item.text,
       answer: attempt.answer,
-      yours: { answer, why: [why, more].filter(Boolean).join('\n') },
+      yours: { answer, why: explained(item.response) },
       words,
       reasoning: attempt.reasoning,
       rightAnswer: maths ? `$${maths}$` : item.answer,
       why: item.why,
       heldUp: !!heldUp,
+      rephrased: attempt.rephrased,
+      canRephrase: canRephrase(last),
     }
   }
 

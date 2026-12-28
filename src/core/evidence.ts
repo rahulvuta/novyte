@@ -27,8 +27,19 @@ export type Answered = {
   sure: boolean
   hints: number
 }
-/** A second look at the reasoning behind one answer. The latest one wins, so a student can also rephrase. */
-export type FollowedUp = { type: 'followedUp'; at: number; conceptId: string; itemId: string; reasoning: Reasoning; sure: boolean }
+/** A second look at the reasoning behind one answer. The latest one wins. */
+export type FollowedUp = {
+  type: 'followedUp'
+  at: number
+  conceptId: string
+  itemId: string
+  reasoning: Reasoning
+  sure: boolean
+  /** The student said we misread them and put it another way, having already seen the right answer. */
+  rephrased?: true
+  /** Set when the answer itself had been misread too. */
+  answer?: 'right'
+}
 export type Chose = { type: 'chose'; at: number; conceptId: string; choice: 'anotherWay' | 'setAside' | 'keepGoing' }
 /** The app was closed for a while; that time does not count against the session. */
 export type Resumed = { type: 'resumed'; at: number; away: number }
@@ -40,6 +51,7 @@ export type ConceptEvent = Exclude<Event, SessionStarted | Resumed | Withdrawn>
 export type Attempt = Answered & {
   index: number
   followedUp: boolean
+  rephrased: boolean
   /** How the concept was last taught before this answer. */
   after?: Taught
   /** Answered on a later day than the previous work on this concept. */
@@ -106,12 +118,12 @@ export function readConcept(events: Event[], conceptId: string, testAt?: number)
       steps.push(event)
     } else if (event.type === 'answered') {
       const later = previousAt !== undefined && event.at - previousAt >= LATER
-      const attempt: Attempt = { ...event, index, followedUp: false, after: taught, later, setback: false, chance: 0 }
+      const attempt: Attempt = { ...event, index, followedUp: false, rephrased: false, after: taught, later, setback: false, chance: 0 }
       attempts.push(attempt)
       steps.push(attempt)
     } else if (event.type === 'followedUp') {
       const about = attempts.findLast((a) => a.itemId === event.itemId)
-      if (about) Object.assign(about, { reasoning: event.reasoning, sure: event.sure, followedUp: true })
+      if (about) Object.assign(about, { reasoning: event.reasoning, sure: event.sure, followedUp: true, rephrased: !!event.rephrased, answer: event.answer ?? about.answer })
     }
     previousAt = event.at
   })
@@ -161,6 +173,8 @@ function rawWeight(a: Attempt): number {
   // One reading of "flawed" is often a false alarm, so it counts only once a follow-up confirms it.
   if (a.reasoning === 'flawed') return a.followedUp ? WEIGHT.rightForWrongReason : 0
   if (a.hints > 0) return a.hints === 1 ? WEIGHT.oneHint : WEIGHT.moreHints
+  // Written after seeing the answer, so it clears up what they meant but can't prove they knew it.
+  if (a.rephrased) return WEIGHT.unclear
   if (a.reasoning === 'sound') return WEIGHT.soundReasoning
   if (a.reasoning === 'unclear') return WEIGHT.unclear
   return a.format === 'typed' ? WEIGHT.typedOnly : WEIGHT.choiceOnly
@@ -172,8 +186,8 @@ export function needsFollowUp(a: Attempt): boolean {
 }
 
 /** Right, without help, and nothing wrong with the reasoning. */
-export function isSolid(a: Pick<Answered, 'sure' | 'answer' | 'hints' | 'reasoning'>): boolean {
-  return a.sure && a.answer === 'right' && a.hints === 0 && (a.reasoning === 'sound' || a.reasoning === 'notAsked')
+export function isSolid(a: Pick<Attempt, 'sure' | 'answer' | 'hints' | 'reasoning' | 'rephrased'>): boolean {
+  return a.sure && !a.rephrased && a.answer === 'right' && a.hints === 0 && (a.reasoning === 'sound' || a.reasoning === 'notAsked')
 }
 
 export function isSlip(a: Attempt): boolean {

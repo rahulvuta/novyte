@@ -307,8 +307,9 @@ test('sign in, start, get killed mid-question, come back, and finish', { timeout
   await answer().fill('x sin x + cos x')
   for (let i = 0; i < 4 && !(await button('Done').isVisible()); i++) {
     await button('Check my answer').click()
+    // The old question stays up for a moment, but only a new one is empty.
+    await page.waitForFunction(() => document.querySelector('.shown') ?? document.querySelector<HTMLInputElement>('input.sheet')?.value === '')
     await page.locator('.feedback').waitFor()
-    await page.locator('form, .shown').first().waitFor()
     if (await button('Done').isVisible()) break
     if (i === 0) await shot('next-question')
     await answer().fill('x sin x + cos x + C')
@@ -364,6 +365,43 @@ test('sign in, start, get killed mid-question, come back, and finish', { timeout
   await shot('due')
   await button('Quick check').click()
   await page.getByText('Do you still remember this?').waitFor()
+
+  // Misread, twice, until the student says so.
+  flawed = true
+  await answer().fill('x sin x + cos x + C')
+  await why().fill("u = x, it's written first but really because it shrinks")
+  await button('Check my answer').click()
+  await page.getByLabel('Your reply').fill('Still x, it shrinks to 1')
+  await button('Reply').click()
+  await button('Try one myself').waitFor()
+  await shot('misread')
+  await button('That’s not what I meant').click()
+  const meant = page.getByLabel('What you meant')
+  assert.ok(await meant.evaluate((e) => e === document.activeElement))
+  await button('Never mind').click()
+  assert.ok(await button('That’s not what I meant').evaluate((e) => e === document.activeElement), 'the keyboard stays where it was')
+  await button('That’s not what I meant').click()
+  await meant.fill('The order doesn’t matter. I pick x because x gets simpler when you differentiate it, whatever comes first.')
+  await shot('rephrase')
+  down = true
+  await button('Read it again').click()
+  await page.getByRole('alert').waitFor()
+  assert.equal(await button('Try again').count(), 0, 'one button to send it, not two')
+  assert.ok(await page.getByRole('alert').evaluate((e) => !!e.closest('.feedback')), 'beside the box, not under the lesson')
+  assert.match(await meant.inputValue(), /whatever comes first/)
+  await shot('rephrase-down')
+  down = false
+  flawed = false
+  slow = true
+  await button('Read it again').click()
+  await button('Reading it again…').waitFor()
+  await page.getByText('now it’s clear what you meant').waitFor()
+  slow = false
+  await answer().waitFor()
+  assert.equal(await button('That’s not what I meant').count(), 0, 'once per answer')
+  await page.getByText('doesn’t count as proof').waitFor()
+  await shot('rephrased')
+
   await answer().fill('x sin x + cos x + C')
   await why().fill('x gets simpler')
   await button('Check my answer').click()

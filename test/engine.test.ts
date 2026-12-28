@@ -59,8 +59,20 @@ test('a false alarm cleared by the follow-up costs the student nothing', () => {
   const cleared = history({ ...probe, reasoning: 'flawed' }, { type: 'followedUp', reasoning: 'sound' })
   assert.equal(percent(cleared), percent(history(probe)))
   assert.equal(percent(history({ ...probe, reasoning: 'flawed' })), 40)
-  const rephrased = history({ ...probe, reasoning: 'flawed' }, { type: 'followedUp', reasoning: 'flawed' }, { type: 'followedUp', reasoning: 'sound' })
-  assert.equal(next(rephrased).reason, 'tryNewSetting')
+  const rephrased = history({ ...probe, reasoning: 'flawed' }, { type: 'followedUp', reasoning: 'flawed' }, { type: 'followedUp', reasoning: 'sound', rephrased: true })
+  assert.equal(next(rephrased).reason, 'moreProof', 'no lesson on a mistake they never made')
+})
+
+test('rewording after seeing the answer lifts a mistake, but is never proof', () => {
+  const reworded: Part = { type: 'followedUp', reasoning: 'sound', rephrased: true }
+  assert.deepEqual([percent(history({ ...transfer, reasoning: 'flawed' }, reworded)), percent(history(transfer))], [50, 82])
+  const often = history(...Array.from({ length: 12 }, () => [{ ...transfer, reasoning: 'flawed' } as Part, reworded]).flat())
+  const { oneAlone, soundReasoning, newSetting } = readConcept(often, 'a').proof
+  assert.deepEqual([status(often), oneAlone, soundReasoning, newSetting], ['learning', false, false, false])
+  const slip = history({ ...wrong, reasoning: 'flawed' }, reworded)
+  assert.deepEqual([next(slip).move, next(slip).reason], ['ask', 'slip'])
+  const misread = history({ ...wrong, reasoning: 'flawed' }, { ...reworded, answer: 'right' } as Part)
+  assert.deepEqual([readConcept(misread, 'a').attempts[0].answer, next(misread).reason], ['right', 'moreProof'])
 })
 
 test('a low-confidence reading asks again, once, instead of correcting', () => {

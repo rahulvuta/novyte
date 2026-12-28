@@ -30,6 +30,7 @@ export const messages = {
       z.object({ type: z.literal('read') }),
       z.object({ type: z.literal('anotherWay') }),
       z.object({ type: z.literal('looksWrong'), about: z.enum(['lesson', 'answer']) }),
+      z.object({ type: z.literal('rephrase'), text }),
       z.object({ type: z.literal('setAside') }),
       z.object({ type: z.literal('keepGoing') }),
     ]),

@@ -181,6 +181,13 @@ details p { font-family: var(--tutor); color: var(--soft); }
 .yours { display: grid; gap: 0.5rem; overflow-wrap: anywhere; white-space: pre-line; }
 .feedback .yours { font-size: 1.0625rem; }
 
+/* Saying it another way carries on down the same sheet. */
+.yours:has(+ .meant) { border-bottom: 0; border-radius: 0.6rem 0.6rem 0 0; }
+.meant { display: grid; gap: 0.9rem; margin-top: -0.9rem; }
+.meant .sheet { border-top: 1.5px dashed var(--line); border-radius: 0 0 0.6rem 0.6rem; font-size: 1.0625rem; animation: unroll 240ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.meant .actions { margin: 0; }
+@keyframes unroll { from { clip-path: inset(0 0 100% 0); } }
+
 /* Between steps the student's own answer takes the whole page, then moves aside. */
 .between { grid-template-columns: minmax(0, 41rem); justify-content: start; }
 .between .step:empty { display: none; }
@@ -195,6 +202,7 @@ details p { font-family: var(--tutor); color: var(--soft); }
 
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; margin-top: 1.5rem; padding: 0.9rem 1.1rem; border-radius: 0.6rem; background: #f6e3ec; }
 .notice p { flex: 1 1 16rem; }
+.feedback .notice { margin: 0; }
 .fine { font-size: 0.95rem; color: var(--soft); }
 
 .welcome, .home { min-height: 100vh; display: grid; align-items: center; gap: 3rem clamp(3rem, 8vw, 8rem); padding: 4.5rem clamp(1.5rem, 6vw, 5.75rem) 3rem; max-width: 84rem; margin: 0 auto; }

@@ -103,7 +103,7 @@ test('a right answer for a wrong reason gets a follow-up, then a lesson on that 
   says.lesson = (input) => ((taughtWith = input), { title: 'T', parts: [{ text: 'One.', quote: null }] })
   s = await lesson.next(s.courseId)
   assert.equal(is(s, 'lesson').reason, "One idea is getting in the way. Let’s look at that.")
-  assert.equal(taughtWith.student.why, 'x because it comes first\nstill whatever comes first')
+  assert.equal(taughtWith.student.why, 'x because it comes first\n\nstill whatever comes first')
 
   await lesson.act(s.courseId, s.step!.id, { type: 'read' })
   s = await lesson.next(s.courseId)
@@ -347,7 +347,7 @@ test('the evidence shows the student’s own words, and never the answer key', a
   const [shown] = ideas[0].answers
   assert.equal(title, 'Parts')
   assert.equal(ideas[0].status, 'learning')
-  assert.deepEqual([shown.waiting, shown.reasoning, shown.words, shown.yours], [false, 'flawed', 'it comes first', { answer: 'x e^x - e^x + C', why: 'it comes first\nIt is the first letter' }])
+  assert.deepEqual([shown.waiting, shown.reasoning, shown.words, shown.yours], [false, 'flawed', 'it comes first', { answer: 'x e^x - e^x + C', why: 'it comes first\n\nIt is the first letter' }])
   assert.doesNotMatch(JSON.stringify(ideas), new RegExp(SECRET))
 })
 
@@ -539,6 +539,83 @@ test('a doubted picture is checked with its labels, its links and its guess', as
   assert.deepEqual(wrong, [{ text: 'Because fewer are eaten.', problem: 'The truth.' }])
   assert.equal(seen.webSearch, true)
   assert.ok(seen.statements.some((s: any) => s.id === 'd1') && seen.context.includes('Wolves'))
+})
+
+const reword = (s: Screen, text = 'I meant x gets simpler') => lesson.act(s.courseId, s.step!.id, { type: 'rephrase', text })
+
+test('a misread answer put another way is read again, and the lesson it caused goes away', async () => {
+  let s = await begin()
+  says.reading = reading('flawed', 'the first one')
+  s = await answer(s, 'x e^x - e^x + C', 'the first one shrinks')
+  s = await lesson.next((await lesson.act(s.courseId, s.step!.id, { type: 'more', text: 'x shrinks' })).courseId)
+  is(s, 'lesson')
+  assert.deepEqual([s.feedback?.reasoning, s.feedback?.canRephrase], ['flawed', true])
+  let sent: any
+  says.reading = (input) => ((sent = input), reading('sound', 'x gets simpler')())
+  asked = []
+  s = await reword(s, '   ')
+  assert.deepEqual([asked, s.step?.kind], [[], 'lesson'], 'nothing written, nothing read')
+
+  s = await reword(s)
+  assert.deepEqual(sent.student, { answer: 'x e^x - e^x + C', why: 'the first one shrinks', followUpAsked: 'What if the order were swapped?', more: 'x shrinks', meant: 'I meant x gets simpler' })
+  assert.deepEqual([s.step, s.feedback?.reasoning, s.feedback?.words, s.feedback?.rephrased, s.feedback?.canRephrase], [undefined, 'sound', 'x gets simpler', true, false])
+  assert.equal(s.feedback?.yours.why, 'the first one shrinks\n\nx shrinks\n\nI meant x gets simpler')
+  const [shown] = readEvidence(store, s.courseId).ideas[0].answers
+  assert.deepEqual([shown.rephrased, shown.reasoning, shown.yours.why], [true, 'sound', s.feedback?.yours.why])
+
+  s = await lesson.next(s.courseId)
+  assert.deepEqual([is(s, 'question').purpose, s.step?.reason, s.path[0].status], ['check', 'Nearly there. One more to be sure.', 'learning'])
+  asked = []
+  await reword(s)
+  assert.deepEqual(asked, [], 'once per answer')
+})
+
+test('a rewording that shows the same mistake keeps the judgment, and the new lesson hears it', async () => {
+  let s = await begin()
+  says.reading = reading('flawed', 'first')
+  s = await lesson.next((await answer(s, 'x', 'it comes first')).courseId)
+  s = await reword(s, 'I pick what is first')
+  assert.deepEqual([s.step, s.feedback?.answer, s.feedback?.reasoning, s.feedback?.canRephrase], [undefined, 'wrong', 'flawed', false], 'calculating still says the answer is wrong')
+  let taughtWith: any
+  says.lesson = (input) => ((taughtWith = input), { title: 'T', parts: [{ text: 'One.', quote: null }] })
+  assert.equal((await lesson.next(s.courseId)).step?.reason, 'One idea is getting in the way. Let’s look at that.')
+  assert.equal(taughtWith.student.why, 'it comes first\n\nI pick what is first')
+})
+
+test('a written answer that was misread as wrong can become right', async () => {
+  const written = says.questions
+  says.questions = (input) => ({ questions: written(input).questions.map((q: any) => ({ ...q, kind: 'words', answer: 'The part that gets simpler.' })) })
+  let s = await begin()
+  says.reading = () => ({ ...reading('sound', 'the easy one')(), answerIsRight: false })
+  s = await lesson.next((await answer(s, 'the easy one', '')).courseId)
+  assert.deepEqual([s.feedback?.answer, s.feedback?.canRephrase], ['wrong', true])
+  const typed = { answer: 'half', why: '' }
+  lesson.draft(s.courseId, s.step!.id, typed)
+  const id = s.step!.id
+  says.reading = reading('sound', 'gets simpler')
+  s = await reword(s, 'the one that gets simpler')
+  assert.deepEqual([s.feedback?.answer, s.step?.id, s.step?.draft], ['right', id, typed], 'the next question and its typing stay')
+})
+
+test('rewording is offered only where words were read and doubted', async () => {
+  let s = await lesson.next((await answer(await begin())).courseId)
+  assert.equal(s.feedback?.canRephrase, false, 'nothing was held against them')
+  asked = []
+  await reword(s)
+  assert.deepEqual(asked, [])
+  s = await lesson.next((await answer(await begin(), 'x', '')).courseId)
+  assert.deepEqual([s.feedback?.answer, s.feedback?.canRephrase], ['wrong', false], 'they gave no reason to misread')
+  s = await lesson.next((await answer(await begin(), '', '')).courseId)
+  assert.equal(s.feedback?.canRephrase, false)
+})
+
+test('a rewording that cannot be read changes nothing', async () => {
+  let s = await begin()
+  says.reading = reading('flawed', 'first')
+  s = await lesson.next((await answer(s, 'x', 'it comes first')).courseId)
+  says.reading = () => { throw new AiError('unavailable', 'down') }
+  await assert.rejects(reword(s), { kind: 'unavailable' })
+  assert.deepEqual(await lesson.start(s.courseId, 35), s)
 })
 
 test('home shows what is due, longest waiting first', async () => {

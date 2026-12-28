@@ -3,6 +3,7 @@ import { needsFollowUp, readConcept, type ConceptState, type Question, type Reas
 import { methodClaim, outcomes, tally, type Outcome } from '../core/methods.ts'
 import type { Home } from './bridge.ts'
 import type { Store } from './store.ts'
+import { explained } from './tasks/read-answer.ts'
 
 export type Shown = {
   id: string
@@ -16,6 +17,7 @@ export type Shown = {
   hints: number
   later: boolean
   sure: boolean
+  rephrased: boolean
   /** Novyte asked about this one and is still waiting, so it says nothing yet. */
   waiting: boolean
   /** The teaching that came just before it. */
@@ -48,19 +50,20 @@ export function readEvidence(store: Store, courseId: string): Evidence {
       const { status, proof, dueAt, attempts } = readConcept(events, id)
       const answers = attempts.map((a, i): Shown => {
         const item = store.item(a.itemId)
-        const { answer, why, more, words } = item.response!
+        const { answer, words } = item.response!
         return {
           id: a.itemId,
           at: a.at,
           question: a.question,
           text: item.text,
-          yours: { answer, why: [why, more].filter(Boolean).join('\n') },
+          yours: { answer, why: explained(item.response!) },
           words,
           answer: a.answer,
           reasoning: a.reasoning,
           hints: a.hints,
           later: a.later,
           sure: a.sure,
+          rephrased: a.rephrased,
           waiting: needsFollowUp(a),
           taught: a.after === attempts[i - 1]?.after ? undefined : a.after?.method,
           chance: a.chance,

@@ -10,6 +10,7 @@ Add your study material and Novyte teaches it, asks you to explain your answers,
 
 - **ChatGPT writes and reads. Novyte's own engine decides.** The engine that chooses each next step is plain, tested code, so the same answers always lead to the same decision.
 - **Facts are checked before you see them.** Claims are worked out again by a separate request, and quotes "from your notes" must really be in your notes. This lowers mistakes; it can't rule them out. If something looks wrong, say so: it is checked again, and taken back if it fails. An answer to a bad question stops counting.
+- **You can say it misread you.** Put your reasoning another way and it is read again, and the old judgment is dropped. Because you've seen the answer by then, it clears up the misunderstanding but doesn't count as proof.
 - **It runs on your computer.** Your materials and progress will stay on your machine. The parts needed for a lesson are sent to OpenAI.
 
 Live lessons need an eligible paid ChatGPT plan. Novyte itself is free.

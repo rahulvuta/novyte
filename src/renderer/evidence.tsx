@@ -129,6 +129,7 @@ function counted(a: Shown): string {
   if (a.waiting) return 'Not counted yet. Novyte wants to ask you more about it.'
   if (a.answer === 'blank') return 'You said you didn’t know yet.'
   if (!a.sure) return 'It’s hard to tell what you meant, so this counts for little.'
+  if (a.rephrased && a.answer === 'right' && a.reasoning === 'sound') return 'Right, once you put your reasoning another way. That counts for less.'
   if (a.answer === 'right' && a.hints && a.reasoning !== 'flawed') return `Right, with ${a.hints === 1 ? 'a hint' : `${a.hints} hints`}. That counts for less.`
   return verdict(a)
 }
