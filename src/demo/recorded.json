@@ -1,0 +1,518 @@
+{
+ "map_notes 14jeouy1aeq1qu": {
+  "title": "Negative Reinforcement",
+  "subject": "psychology",
+  "concepts": [
+   {
+    "id": "c1",
+    "name": "Negative reinforcement and punishment",
+    "goal": "Distinguish negative reinforcement from punishment by identifying whether a behavior becomes more or less frequent after a consequence.",
+    "importance": 5,
+    "needs": [],
+    "quote": "Negative reinforcement takes away something unpleasant after a behavior, so the behavior happens more often. When you buckle your seat belt, the beeping stops, so you buckle up more often. Punishment does the opposite: it makes a behavior happen less often. \"Negative\" only means that something is taken away. It does not mean that the result is bad.",
+    "picture": "causes"
+   }
+  ]
+ },
+ "questions 50j2spvpmwzt": {
+  "questions": [
+   {
+    "question": "probe",
+    "text": "A student starts submitting assignments on time more often after a reminder system is changed so that a distracting alert stops as soon as an assignment is submitted. Is this negative reinforcement or punishment?",
+    "kind": "choice",
+    "choices": [
+     "Negative reinforcement, because the behavior becomes more frequent after something unpleasant is removed.",
+     "Punishment, because the behavior becomes more frequent after something unpleasant is removed.",
+     "Negative reinforcement, because the behavior becomes less frequent after something unpleasant is removed.",
+     "Punishment, because the behavior becomes less frequent after something pleasant is removed."
+    ],
+    "answer": "Negative reinforcement, because the behavior becomes more frequent after something unpleasant is removed.",
+    "why": "The alert is removed after the student submits an assignment, and timely submissions become more frequent. Removing something unpleasant to increase a behavior is negative reinforcement.",
+    "wrongIdeas": [
+     "Treating any consequence that removes something as punishment, without checking how the behavior changes.",
+     "Assuming the word “negative” means the behavior must decrease.",
+     "Focusing on whether the alert is unpleasant rather than whether the behavior becomes more frequent."
+    ],
+    "hints": [
+     "Focus on whether timely submissions become more or less frequent after the consequence.",
+     "Identify what happens to the alert after submission, then connect its removal to the change in behavior."
+    ]
+   }
+  ]
+ },
+ "fact_check d0vg9a6jtibm": {
+  "verdicts": [
+   {
+    "id": "0-0",
+    "working": "Negative reinforcement removes or reduces an unpleasant stimulus after a behavior, increasing the likelihood of that behavior. This is the standard definition.",
+    "verdict": "supported",
+    "quoteSaysThis": null,
+    "correction": null
+   },
+   {
+    "id": "0-1",
+    "working": "If buckling the seat belt stops the beeping and makes buckling more likely in the future, that is an example of negative reinforcement. The example fits the definition.",
+    "verdict": "supported",
+    "quoteSaysThis": null,
+    "correction": null
+   },
+   {
+    "id": "0-2",
+    "working": "Punishment is defined as a consequence that decreases the likelihood of the behavior it follows. The statement gives the standard contrast with reinforcement.",
+    "verdict": "supported",
+    "quoteSaysThis": null,
+    "correction": null
+   },
+   {
+    "id": "0-3",
+    "working": "In the terms negative reinforcement and negative punishment, “negative” refers to removing or taking away a stimulus. The statement is correct in this context.",
+    "verdict": "supported",
+    "quoteSaysThis": true,
+    "correction": null
+   },
+   {
+    "id": "0-4",
+    "working": "“Negative” in these learning-theory terms describes removal, not whether the outcome is unpleasant or morally bad. The statement is correct.",
+    "verdict": "supported",
+    "quoteSaysThis": true,
+    "correction": null
+   }
+  ]
+ },
+ "solve upgkgye6vlf2": {
+  "answers": [
+   {
+    "id": "q1",
+    "working": "Submitting on time increases, and the unpleasant alert is removed when it occurs.",
+    "answer": "Negative reinforcement, because the behavior becomes more frequent after something unpleasant is removed."
+   }
+  ]
+ },
+ "fact_check jm81fz25bafn": {
+  "verdicts": [
+   {
+    "id": "q1",
+    "working": "The alert stops after the student submits an assignment, and timely submissions become more frequent. Removing an unpleasant stimulus in a way that increases a behavior is negative reinforcement, so the selected answer and explanation are correct.",
+    "verdict": "supported",
+    "quoteSaysThis": null,
+    "correction": null
+   },
+   {
+    "id": "q1-hints",
+    "working": "The hints direct the student to check whether the behavior increases or decreases, then whether the alert is removed, and to connect those facts to the reinforcement-versus-punishment distinction. That is an appropriate way to classify the consequence.",
+    "verdict": "supported",
+    "quoteSaysThis": null,
+    "correction": null
+   }
+  ]
+ },
+ "reading 1ogu8pzmgo4rn": {
+  "thinking": "The student understands that removing the unpleasant alert increases timely submissions, which makes this negative reinforcement. This reasoning would apply in other cases where removing something unpleasant increases a behavior.",
+  "answerIsRight": true,
+  "reasoning": "sound",
+  "studentWords": "Something got taken away and the behavior went up.",
+  "confident": true,
+  "followUp": "What would you expect if the alert stopped but timely submissions became less frequent?"
+ },
+ "questions skbg3fviczxv": {
+  "questions": [
+   {
+    "question": "transfer",
+    "text": "A laboratory technician closes a valve to stop an irritating hiss. Over the next week, the technician closes the valve promptly more often. Which label best describes the effect of the hiss stopping?",
+    "kind": "choice",
+    "choices": [
+     "Negative reinforcement, because closing the valve becomes more frequent",
+     "Punishment, because the hiss is an unpleasant consequence",
+     "Positive reinforcement, because closing the valve becomes more frequent",
+     "Punishment, because something is removed after closing the valve"
+    ],
+    "answer": "Negative reinforcement, because closing the valve becomes more frequent",
+    "why": "The hiss is removed after the technician closes the valve, and the valve-closing behavior becomes more frequent. Removing something unpleasant to increase a behavior is negative reinforcement.",
+    "wrongIdeas": [
+     "Treating any unpleasant event as punishment, even when the behavior increases.",
+     "Focusing on the behavior increasing but overlooking that an unpleasant stimulus was removed.",
+     "Assuming any removal after a behavior is punishment, without checking whether the behavior increases or decreases."
+    ],
+    "hints": [
+     "Track what happens to the valve-closing behavior over time, and notice whether something is added or removed.",
+     "The hiss stops after the valve is closed; compare that removal and the behavior’s increased frequency with the definitions."
+    ]
+   }
+  ]
+ },
+ "solve z1xnvo1ggp0xw": {
+  "answers": [
+   {
+    "id": "q1",
+    "working": "The hiss is removed after closing the valve, and closing the valve becomes more frequent.",
+    "answer": "Negative reinforcement, because closing the valve becomes more frequent"
+   }
+  ]
+ },
+ "fact_check 11tkcwp1ghv9fp": {
+  "verdicts": [
+   {
+    "id": "q1",
+    "working": "The hiss is an unpleasant stimulus that is removed after the technician closes the valve, and the closing behavior becomes more frequent. Removing a stimulus to increase a behavior is negative reinforcement.",
+    "verdict": "supported",
+    "quoteSaysThis": null,
+    "correction": null
+   },
+   {
+    "id": "q1-hints",
+    "working": "The hint directs the student to identify whether a stimulus is added or removed and whether the behavior increases or decreases. That matches the information needed to distinguish reinforcement from punishment and positive from negative.",
+    "verdict": "supported",
+    "quoteSaysThis": null,
+    "correction": null
+   }
+  ]
+ },
+ "reading vrud9hhhssjd": {
+  "thinking": "The student believes the alert is unpleasant, so that makes the consequence negative reinforcement. That reason would not reliably distinguish reinforcement from punishment, which depends on how the behavior changes.",
+  "answerIsRight": true,
+  "reasoning": "flawed",
+  "studentWords": "Negative means it’s something bad",
+  "confident": true,
+  "followUp": "What would you look at to tell reinforcement apart from punishment?"
+ },
+ "reading o9cz391kq94gl": {
+  "thinking": "The student believes removing the hiss makes closing the valve more frequent. Their explanation applies the relevant consequence-and-behavior pattern here.",
+  "answerIsRight": true,
+  "reasoning": "sound",
+  "studentWords": "taking the noise away made them do it more",
+  "confident": true,
+  "followUp": "What would the effect be if closing the valve made closing it less frequent?"
+ },
+ "reading 1cy2lgnps5tzb": {
+  "thinking": "The student believes “negative” means unpleasant or bad, so the annoying alert makes this negative reinforcement. That rule would not reliably distinguish reinforcement from punishment in other cases.",
+  "answerIsRight": true,
+  "reasoning": "flawed",
+  "studentWords": "If it’s something nasty, then it’s the negative kind.",
+  "confident": true,
+  "followUp": "How would you use what happens to the behavior afterward to classify the consequence?"
+ },
+ "fact_check 1ks0qgc1c9ghlo": {
+  "verdicts": [
+   {
+    "id": "p1",
+    "working": "In operant-conditioning terminology, “negative” refers to removing a stimulus, not to whether the outcome is bad. The statement’s contrast is correct.",
+    "verdict": "supported",
+    "quoteSaysThis": true,
+    "correction": null
+   },
+   {
+    "id": "p2",
+    "working": "If the alert stops after submission and submissions become more frequent, an unpleasant stimulus has been removed and the behavior has increased. That meets the definition of negative reinforcement rather than punishment.",
+    "verdict": "supported",
+    "quoteSaysThis": true,
+    "correction": null
+   },
+   {
+    "id": "p3",
+    "working": "Reinforcement increases a behavior and punishment decreases it. Whether the consequence feels pleasant or unpleasant does not by itself determine which category applies; the effect on behavior does.",
+    "verdict": "supported",
+    "quoteSaysThis": true,
+    "correction": null
+   }
+  ]
+ },
+ "questions ojhl521b75ha2": {
+  "questions": [
+   {
+    "question": "check",
+    "text": "A dog barks at the door. Each time it barks, an owner briefly removes a favorite toy. Over the next week, the dog barks less often at the door. Is this negative reinforcement or punishment?",
+    "kind": "choice",
+    "choices": [
+     "Negative reinforcement, because something was removed after the barking.",
+     "Punishment, because the barking became less frequent.",
+     "Negative reinforcement, because the barking became less frequent.",
+     "Punishment, because something was removed after the barking."
+    ],
+    "answer": "Punishment, because the barking became less frequent.",
+    "why": "A consequence is punishment when the behavior becomes less frequent. Removing something does not by itself make a consequence negative reinforcement; the effect on the behavior matters.",
+    "wrongIdeas": [
+     "Classifying any removal as negative reinforcement, regardless of whether behavior increases or decreases.",
+     "Treating the word “negative” as meaning that the consequence is unpleasant.",
+     "Assuming a consequence is punishment only when something is added."
+    ],
+    "hints": [
+     "Focus on what happened to the frequency of barking after the consequence.",
+     "Compare the barking frequency before and after the toy was removed."
+    ]
+   }
+  ]
+ },
+ "solve fh6je81kv2748": {
+  "answers": [
+   {
+    "id": "q1",
+    "working": "The behavior decreased, so the consequence functioned as punishment; removing the toy is negative punishment.",
+    "answer": "Punishment, because the barking became less frequent."
+   }
+  ]
+ },
+ "fact_check 11khscj1bur8u3": {
+  "verdicts": [
+   {
+    "id": "q1",
+    "working": "The barking decreases after the toy is removed, so the consequence functions as punishment. Because a desirable item is taken away, it is specifically negative punishment; the selected answer correctly identifies it as punishment and explains that the effect on behavior frequency matters.",
+    "verdict": "supported",
+    "quoteSaysThis": null,
+    "correction": null
+   },
+   {
+    "id": "q1-hints",
+    "working": "Checking whether barking became more or less frequent after the consequence helps distinguish reinforcement from punishment. Comparing frequency before and after the toy was removed is therefore an appropriate hint.",
+    "verdict": "supported",
+    "quoteSaysThis": null,
+    "correction": null
+   }
+  ]
+ },
+ "reading 1orof4t1bn9v3h": {
+  "thinking": "The student initially thinks “negative” refers to something bad, but then recognizes that reinforcement is identified by the behavior increasing. Their follow-up reasoning would give the right answer in a different case.",
+  "answerIsRight": true,
+  "reasoning": "sound",
+  "studentWords": "They handed things in more, so it’s reinforcement.",
+  "confident": true,
+  "followUp": ""
+ },
+ "reading 15t5d4o1m04h5o": {
+  "thinking": "The student believes punishment is identified by a decrease in the behavior, while removal alone does not determine the classification. That reason would also distinguish punishment from reinforcement in other cases based on the behavior’s change.",
+  "answerIsRight": true,
+  "reasoning": "sound",
+  "studentWords": "Taking the toy away is just the “negative” part, that doesn’t decide it.",
+  "confident": true,
+  "followUp": "What change in the behavior would indicate that the toy removal was reinforcing it?"
+ },
+ "questions iy8yhi1ik9kz2": {
+  "questions": [
+   {
+    "question": "transfer",
+    "text": "A greenhouse worker begins checking the soil moisture more often after the manager stops assigning an unpleasant end-of-shift cleanup whenever the worker completes the checks. Which description best fits the effect of stopping the cleanup on the checking behavior?",
+    "kind": "choice",
+    "choices": [
+     "Negative reinforcement, because checking becomes more frequent after something unpleasant is removed.",
+     "Punishment, because something unpleasant is removed after the worker checks the soil.",
+     "Negative reinforcement, because checking becomes less frequent after something unpleasant is removed.",
+     "Punishment, because checking becomes more frequent after something unpleasant is removed."
+    ],
+    "answer": "Negative reinforcement, because checking becomes more frequent after something unpleasant is removed.",
+    "why": "The worker checks more often, so the behavior increases. The unpleasant cleanup is removed after checking, making this negative reinforcement.",
+    "wrongIdeas": [
+     "Calling it punishment because the cleanup is unpleasant, without checking whether the behavior increases or decreases.",
+     "Choosing negative reinforcement solely because something is removed; removal alone does not determine whether it is reinforcement or punishment.",
+     "Assuming that removing an unpleasant consequence must reduce the behavior."
+    ],
+    "hints": [
+     "Track what happens to the checking behavior over time and what happens to the cleanup.",
+     "Identify whether checking increases or decreases after the cleanup is stopped."
+    ]
+   }
+  ]
+ },
+ "solve 3vb55s6ov0z4": {
+  "answers": [
+   {
+    "id": "q1",
+    "working": "Removing the unpleasant cleanup increases the checking behavior, which is negative reinforcement.",
+    "answer": "Negative reinforcement, because checking becomes more frequent after something unpleasant is removed."
+   }
+  ]
+ },
+ "fact_check alnjbr3ukw93": {
+  "verdicts": [
+   {
+    "id": "q1",
+    "working": "Checking increases, and the unpleasant cleanup is removed contingent on checking; by definition, this is negative reinforcement. The stated answer and explanation match that pattern.",
+    "verdict": "supported",
+    "quoteSaysThis": null,
+    "correction": null
+   },
+   {
+    "id": "q1-hints",
+    "working": "The hints direct the student to identify both the change in checking and what happens to the cleanup, which are the relevant features for distinguishing reinforcement from punishment. They are consistent with the scenario.",
+    "verdict": "supported",
+    "quoteSaysThis": null,
+    "correction": null
+   }
+  ]
+ },
+ "reading 3umjxii2om8a": {
+  "thinking": "The student understands that the checking behavior increases, making it reinforcement, and that “negative” refers to removing the cleanup. This reasoning would also apply in other cases where an unpleasant consequence is removed and the behavior increases.",
+  "answerIsRight": true,
+  "reasoning": "sound",
+  "studentWords": "They check more now, so it’s reinforcement. And it’s negative because the cleanup got taken away, not because it’s bad.",
+  "confident": true,
+  "followUp": "What would it be called if checking decreased after the cleanup was removed?"
+ },
+ "picture_lesson 8z9ezh1hx5v6h": {
+  "title": "Consequences and Behavior Frequency",
+  "picture": {
+   "switches": [
+    {
+     "id": "alert_stops",
+     "name": "Distracting alert stops after submission",
+     "off": "keeps sounding",
+     "on": "stops sounding"
+    }
+   ],
+   "things": [
+    {
+     "id": "timely_submissions",
+     "name": "On-time assignment submissions",
+     "up": "happen more often",
+     "down": "happen less often"
+    }
+   ],
+   "links": [
+    {
+     "from": "alert_stops",
+     "to": "timely_submissions",
+     "effect": "raises"
+    }
+   ]
+  },
+  "guess": {
+   "question": "When the alert stops as soon as an assignment is submitted, what happens to on-time submissions?",
+   "choices": [
+    "They happen more often",
+    "They happen less often"
+   ],
+   "answer": "They happen more often",
+   "why": "The alert stops after the student submits, and the picture shows that this consequence raises on-time submissions. A behavior that becomes more frequent after an unpleasant thing is removed is negatively reinforced."
+  },
+  "parts": [
+   {
+    "text": "The picture shows a distracting alert stopping after an assignment is submitted, alongside how often on-time submissions occur.",
+    "quote": null
+   },
+   {
+    "text": "When the alert stops, on-time submissions happen more often. Because the behavior increases after something unpleasant is removed, this is negative reinforcement.",
+    "quote": "Negative reinforcement takes away something unpleasant after a behavior, so the behavior happens more often."
+   },
+   {
+    "text": "Punishment makes a behavior happen less often; the key difference is the change in behavior frequency, not whether the consequence feels nasty.",
+    "quote": "Punishment does the opposite: it makes a behavior happen less often."
+   },
+   {
+    "text": "In these terms, “negative” means something is taken away, not that the outcome is bad.",
+    "quote": "\"Negative\" only means that something is taken away. It does not mean that the result is bad."
+   }
+  ]
+ },
+ "solve 18zaz2mm3vrmm": {
+  "answers": [
+   {
+    "id": "guess",
+    "working": "The information gives a direct dependence but does not specify its direction.",
+    "answer": "none"
+   }
+  ]
+ },
+ "fact_check 1dmuut4xd2x3g": {
+  "verdicts": [
+   {
+    "id": "p1",
+    "working": "The statement describes what the picture shows; the context explicitly says the picture depicts the alert stopping after submission alongside submission frequency. The picture’s depiction does not by itself establish a causal relationship.",
+    "verdict": "supported",
+    "quoteSaysThis": null,
+    "correction": null
+   },
+   {
+    "id": "p2",
+    "working": "The quoted definition correctly describes negative reinforcement, but the context does not establish that on-time submissions increase when the alert stops. Calling this case negative reinforcement therefore is not justified by the information given.",
+    "verdict": "contradicted",
+    "quoteSaysThis": true,
+    "correction": "Negative reinforcement occurs when removing an unpleasant consequence after a behavior increases that behavior. The context does not establish whether on-time submissions increase, decrease, or stay unchanged when the alert stops."
+   },
+   {
+    "id": "p3",
+    "working": "In standard behavioral terminology, punishment is a consequence that decreases the future frequency of a behavior. Whether the consequence feels unpleasant is not the defining criterion; the quoted sentence accurately states the frequency effect.",
+    "verdict": "supported",
+    "quoteSaysThis": true,
+    "correction": null
+   },
+   {
+    "id": "p4",
+    "working": "In reinforcement and punishment terminology, “negative” refers to removing or decreasing a stimulus, not to the consequence being bad. The quote says this correctly.",
+    "verdict": "supported",
+    "quoteSaysThis": true,
+    "correction": null
+   },
+   {
+    "id": "d1",
+    "working": "The context says the link is a direct, isolated change, but provides no evidence about the direction of the effect on on-time submissions. The direction cannot be inferred merely from the alert stopping.",
+    "verdict": "contradicted",
+    "quoteSaysThis": null,
+    "correction": "The context does not determine whether on-time submissions happen more often, less often, or remain unchanged when the alert stops."
+   },
+   {
+    "id": "guess",
+    "working": "The answer and its reason assert that stopping the alert raises on-time submissions, but the context supplies no such behavioral result and explicitly says the picture is not evidence for the links. The correct choice cannot be determined from the given information.",
+    "verdict": "contradicted",
+    "quoteSaysThis": null,
+    "correction": "The information given does not determine what happens to on-time submissions when the alert stops; more often, less often, or unchanged would require evidence about the effect."
+   }
+  ]
+ },
+ "lesson r5zqcl1hq9lix": {
+  "title": "What “Negative” Means",
+  "parts": [
+   {
+    "text": "It’s easy to think “negative” means a bad or unpleasant consequence, especially because an annoying alert feels bad. But in this vocabulary, “negative” means that something is removed, not that the result is bad.",
+    "quote": "\"Negative\" only means that something is taken away."
+   },
+   {
+    "text": "For example, if a student submits work on time more often because an annoying alert stops after submission, the alert is removed and the behavior increases. That is negative reinforcement, not punishment.",
+    "quote": "Negative reinforcement takes away something unpleasant after a behavior, so the behavior happens more often."
+   },
+   {
+    "text": "The reliable distinction is what happens to the behavior: reinforcement makes it more frequent, while punishment makes it less frequent. Whether the consequence feels pleasant or unpleasant does not decide which one it is.",
+    "quote": "Punishment does the opposite: it makes a behavior happen less often."
+   }
+  ]
+ },
+ "lesson 1tmhxhasmvaay": {
+  "title": "Classify the Consequence",
+  "parts": [
+   {
+    "text": "A worker puts on ear protection, and the loud machinery noise stops. First, identify what the consequence does: it removes something unpleasant after the worker puts on the protection.",
+    "quote": null
+   },
+   {
+    "text": "Next, check what happens to the behavior over time. If the worker puts on ear protection more often, the behavior increased, so this is reinforcement rather than punishment.",
+    "quote": "Negative reinforcement takes away something unpleasant after a behavior, so the behavior happens more often."
+   },
+   {
+    "text": "The word “negative” describes removing something; it does not mean the outcome is bad. Since an unpleasant noise is removed and the behavior becomes more frequent, this example is negative reinforcement.",
+    "quote": "\"Negative\" only means that something is taken away. It does not mean that the result is bad."
+   }
+  ]
+ },
+ "fact_check 1pm6f2ved54l7": {
+  "verdicts": [
+   {
+    "id": "p1",
+    "working": "Putting on ear protection is followed by the loud noise stopping, so an unpleasant stimulus is removed after the behavior. This identifies the consequence as removal, without yet establishing whether the behavior is reinforced or punished.",
+    "verdict": "supported",
+    "quoteSaysThis": null,
+    "correction": null
+   },
+   {
+    "id": "p2",
+    "working": "Reinforcement is defined by an increase in the behavior, whereas punishment is defined by a decrease. The quoted sentence says that removing something unpleasant after a behavior so the behavior happens more often is negative reinforcement.",
+    "verdict": "supported",
+    "quoteSaysThis": true,
+    "correction": null
+   },
+   {
+    "id": "p3",
+    "working": "In operant conditioning, “negative” refers to removing a stimulus, not to whether the outcome is bad. Removing an unpleasant noise and increasing the behavior meets the definition of negative reinforcement.",
+    "verdict": "supported",
+    "quoteSaysThis": true,
+    "correction": null
+   }
+  ]
+ }
+}

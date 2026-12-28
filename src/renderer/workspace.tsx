@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Name } from '../main/bridge.ts'
 import type { Action, Screen } from '../main/lesson.ts'
-import type { Problem } from './main.tsx'
+import type { Problem } from './app.tsx'
 import { Marked, Maths } from './maths.tsx'
 import { Notice } from './notice.tsx'
 import { Picture } from './picture.tsx'
@@ -199,9 +199,19 @@ function FollowUp({ step, act, draft: save, busy }: Does & { step: Of<'followUp'
       <h1 id="question">
         <Maths>{step.ask}</Maths>
       </h1>
+      {step.samples && (
+        <fieldset className="samples">
+          <legend>Pick a reply</legend>
+          {step.samples.map((sample) => (
+            <button key={sample.answer} type="button" aria-pressed={draft.answer === sample.answer} onClick={() => change(sample)}>
+              {sample.answer}
+            </button>
+          ))}
+        </fieldset>
+      )}
       <label className="field">
         <span>Your reply</span>
-        <textarea className="sheet" value={draft.answer} onChange={(e) => change({ answer: e.target.value })} onKeyDown={submitOnCommandEnter} disabled={busy} autoFocus />
+        <textarea className="sheet" value={draft.answer} onChange={(e) => change({ answer: e.target.value })} onKeyDown={submitOnCommandEnter} disabled={busy} autoFocus={!step.samples} />
       </label>
       <div className="actions">
         <button className="primary" disabled={busy || !draft.answer.trim()}>

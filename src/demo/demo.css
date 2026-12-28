@@ -1,0 +1,41 @@
+/* What only the browser demo has. Everything else is the app's own look. */
+#root { min-height: 100vh; display: grid; grid-template-rows: 1fr auto; grid-template-columns: minmax(0, 1fr); }
+#root:has(> header) { grid-template-rows: auto 1fr auto; }
+header { padding-left: 2rem; }
+
+.opening { width: 100%; max-width: 76rem; margin: 0 auto; padding: clamp(1.75rem, 8vh, 6rem) clamp(1.25rem, 5vw, 4rem) 2.5rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(1.5rem, 4.5vh, 3.25rem) clamp(1.5rem, 4vw, 3.5rem); align-content: start; }
+.opening h1 { grid-column: 1 / -1; font-size: clamp(2rem, 4.5vw, 3.6rem); line-height: 1.12; letter-spacing: -0.03em; }
+.opening h1 span { display: block; text-wrap: balance; }
+.opening section { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: start; }
+.opening .tutor { font: 1.125rem/1.6 var(--tutor); color: var(--soft); }
+.picked { position: relative; padding-left: 2rem; font: 500 1.125rem/1.6 var(--tutor); }
+.picked::before { content: ''; position: absolute; left: 0; top: 0.35em; width: 18px; height: 18px; border: 5px solid var(--spruce); border-radius: 50%; background: #fff; }
+.opening ul { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+.opening li { display: grid; }
+.opening .sheet { display: grid; grid-template-rows: auto 1fr auto; gap: 0.9rem; padding: 1.5rem 1.75rem 1.4rem; text-align: left; font: 400 1.35rem/1.5 var(--theirs); }
+.opening .sheet small { font-size: 0.95rem; }
+.opening .sheet b { margin-top: 0.75rem; font-size: 1.0625rem; color: var(--spruce); text-decoration: underline; text-underline-offset: 0.25em; }
+.opening .sheet:hover b { text-decoration-thickness: 0.14em; }
+
+.samples { display: grid; gap: 0.6rem; }
+.samples legend { font-weight: 600; margin-bottom: 0.45rem; }
+.samples button { text-align: left; font-weight: 400; line-height: 1.45; background: #fff; }
+.samples button[aria-pressed='true'] { border-color: var(--spruce); box-shadow: inset 0 0 0 1px var(--spruce); }
+
+.about.following { position: sticky; bottom: 0; z-index: 2; }
+.about { display: flex; align-items: center; gap: 0.5rem 1.75rem; padding: 0.6rem clamp(1.25rem, 3vw, 2rem); background: var(--ink); color: #dfe9e4; font-size: 0.95rem; view-transition-name: about; }
+.about p { flex: 1; }
+.about strong { color: #fff; }
+.about button { border-color: #7d938a; color: #fff; }
+.about button:hover:enabled { border-color: #fff; }
+.about a { color: #fff; padding: 0.7rem 0; text-underline-offset: 0.2em; }
+.about :focus-visible { outline-color: #fff; }
+
+@media (max-width: 56rem) {
+  header { padding-top: 1rem; }
+  .opening { grid-template-columns: minmax(0, 1fr); }
+  .about { flex-wrap: wrap; font-size: 0.875rem; }
+  .about:not(.following) p { flex: 1 0 100%; }
+  .about.following a { display: none; }
+  .opening section { gap: 0.9rem; }
+}

@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react'
 import type { Home as HomeData } from '../main/bridge.ts'
-import type { Problem } from './main.tsx'
+import type { Problem } from './app.tsx'
 import { Marked, Maths } from './maths.tsx'
 import { Notice } from './notice.tsx'
 import { PdfBar, usePdf } from './pdf.tsx'

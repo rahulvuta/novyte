@@ -4,7 +4,11 @@ A free, open-source desktop tutor that checks whether you understand, not just w
 
 Add your study material and Novyte teaches it, asks you to explain your answers, and picks the next step from what your explanation shows.
 
-**Status: early development.** There is no app to download yet. Working today: a full lesson in the desktop app. Paste notes or add a PDF, answer and explain, get taught what's missing in words or with a graph or diagram you can move, and finish with a summary of what you showed. The evidence page puts your own words beside each judgment and says what proof is still missing. Home tells you when it's time to check an idea again. You can save a copy of everything or delete it. Close it at any point and it picks up where you left off.
+**[Try it in your browser](https://rahulvuta.github.io/novyte/)**, no account needed. Follow two students who picked the same right answer for different reasons. The AI's words are recorded; every decision is made live.
+
+**[Download for Mac](https://github.com/rahulvuta/novyte/releases/latest)** (Apple silicon). Unzip it, move Novyte to Applications and open it. macOS will block it the first time, because Novyte isn't signed with a paid Apple Developer ID. Go to System Settings, Privacy & Security, and choose Open Anyway. You only do this once per version.
+
+**Status: early development.** Working today: a full lesson in the desktop app. Paste notes or add a PDF, answer and explain, get taught what's missing in words or with a graph or diagram you can move, and finish with a summary of what you showed. The evidence page puts your own words beside each judgment and says what proof is still missing. Home tells you when it's time to check an idea again. You can save a copy of everything or delete it. Close it at any point and it picks up where you left off.
 
 ## How it works
 
@@ -33,7 +37,9 @@ npx install-electron
 npm start
 ```
 
-Before sending a change, run `npm run typecheck`, `npm test` and `npm run test:app`. The last one drives the real app against a pretend ChatGPT.
+Before sending a change, run `npm run typecheck`, `npm test`, `npm run test:app` and `npm run test:demo`. The last two drive the real app against a pretend ChatGPT, and the browser demo in Chrome.
+
+`npm run make` builds the Mac download. `npm run record-demo` records any ChatGPT replies the demo is missing, on your own plan.
 
 `npm run phase0`, `npm run live-lesson` and `npm run grade` run live checks on your own ChatGPT account and use some of your plan's allowance. They save the login unencrypted in `~/.config/novyte`, readable only by you.
 

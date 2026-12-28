@@ -1,6 +1,6 @@
 {
   "name": "novyte",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -8,8 +8,12 @@
   "scripts": {
     "start": "electron-forge start",
     "package": "electron-forge package",
+    "make": "electron-forge make",
+    "demo": "vite build --config vite.demo.config.ts",
+    "record-demo": "node scripts/record-demo.ts",
     "test": "node --test 'test/*.test.ts'",
     "test:app": "electron-forge package && node --test test/app.e2e.ts",
+    "test:demo": "npm run demo && node --test test/demo.e2e.ts",
     "typecheck": "tsc",
     "simulate": "node eval/simulate.ts",
     "phase0": "node scripts/phase0.ts",

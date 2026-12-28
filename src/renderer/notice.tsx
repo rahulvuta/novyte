@@ -1,4 +1,4 @@
-import type { Problem } from './main.tsx'
+import type { Problem } from './app.tsx'
 
 const SAYS: Record<string, string> = {
   limit: "You’ve reached your ChatGPT plan’s limit for now. Your work is saved, so you can pick this up later.",
@@ -24,7 +24,7 @@ export function Notice({ problem, retry, reconnect }: { problem?: Problem; retry
           Manage usage
         </button>
       )}
-      {(signIn ?? retry) && (
+      {problem.kind !== 'demo' && (signIn ?? retry) && (
         <button type="button" onClick={signIn ?? retry}>
           {signIn ? 'Sign in again' : 'Try again'}
         </button>

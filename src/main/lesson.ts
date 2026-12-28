@@ -1,5 +1,4 @@
 // Runs a study session: the engine decides, ChatGPT writes and reads, and everything is saved before it is needed.
-import { randomUUID } from 'node:crypto'
 import { toLatex } from '../core/answers.ts'
 import { decide, REASONS, timeLeft, type Decision } from '../core/decide.ts'
 import { pickMethod } from '../core/methods.ts'
@@ -37,7 +36,7 @@ export type Screen = {
   /** What we just took back after a second check, until the student moves on. */
   withdrawn?: { about: 'answer' } | { about: 'lesson'; said: string[] }
   /** Missing while the next step still has to be written. */
-  step?: { id: string; reason: string; concept: string; draft: Step['draft'] } & (
+  step?: { id: string; reason: string; concept: string; draft: Step['draft']; /** Only in the browser demo: what its made-up students can say here. */ samples?: Step['draft'][] } & (
     | { kind: 'question'; purpose: Question; text: string; format: SavedItem['kind']; choices: string[]; hints: string[]; moreHints: boolean }
     | { kind: 'followUp'; question: string; yours: { answer: string; why: string }; words: string; ask: string }
     | { kind: 'lesson'; lesson: Lesson; heldUp: boolean; notes: string; notesMistakes: NotesMistake[] }
@@ -290,7 +289,7 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
   }
 
   async function prepare(courseId: string, next: Decision) {
-    const base = { id: randomUUID(), reason: next.reason, conceptId: next.conceptId, draft: { answer: '', why: '' } }
+    const base = { id: crypto.randomUUID(), reason: next.reason, conceptId: next.conceptId, draft: { answer: '', why: '' } }
     if (next.move === 'finish') return store.setStep(courseId, { ...base, kind: 'finish' })
     if (next.move === 'offerSetAside') return store.setStep(courseId, { ...base, kind: 'stuck' })
 
