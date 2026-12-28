@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
+import { makePdf, type Placed } from './make-pdf.ts'
 
 const NOTES = 'Always choose u to be the first factor. The aim is to choose u to be the factor that becomes simpler when you differentiate it. For the integral of x e^x, choose u = x, because its derivative is 1.'
 const { publicKey, privateKey } = await generateKeyPair('RS256')
@@ -127,7 +128,7 @@ after(async () => {
   rmSync(data, { recursive: true, force: true })
 })
 
-test('sign in, start, get killed mid-question, come back, and finish', { timeout: 90_000 }, async () => {
+test('sign in, start, get killed mid-question, come back, and finish', { timeout: 120_000 }, async () => {
   await launch()
   await button('Continue with ChatGPT').waitFor()
   await shot('welcome')
@@ -147,7 +148,60 @@ test('sign in, start, get killed mid-question, come back, and finish', { timeout
     while (!(globalThis as any).nonce) await new Promise((r) => setTimeout(r, 20))
     return (globalThis as any).nonce as string
   })
-  await page.getByLabel('What are you studying?').fill(NOTES)
+  const box = page.getByLabel('What are you studying?')
+  const add = (name: string, buffer: Buffer) => page.locator('input[type=file]').setInputFiles({ name, mimeType: 'application/pdf', buffer })
+  const line = (n: number): Placed[] => [[`Page ${n} explains one idea in ordinary words.`, 50, 700], ['Then y = x', 50, 680], ['2', 107, 685, 8]]
+  const long = (n: number): Placed[] => Array.from({ length: 45 }, (_, i) => [`Page ${n}, line ${i}. ${'These are ordinary words. '.repeat(4)}`, 20, 770 - i * 16, 9])
+
+  await add('locked.pdf', makePdf([line(1)], { locked: true }))
+  await page.getByText('locked with a password').waitFor()
+  await add('broken.pdf', Buffer.from('not a pdf'))
+  await page.getByText('couldn’t read this file as a PDF').waitFor()
+  await shot('pdf-broken')
+  await page.locator('form').evaluate((form) => {
+    const folder = new File([], 'folder')
+    folder.arrayBuffer = () => Promise.reject(new Error('Is a directory'))
+    const drop = new DragEvent('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [folder] } })
+    form.dispatchEvent(drop)
+  })
+  await page.getByText('couldn’t read this file as a PDF').waitFor()
+  await button('Add a PDF').waitFor()
+  await add('scan.pdf', makePdf([[], []]))
+  await page.getByText('These pages are pictures').waitFor()
+  assert.ok(await button('Start studying').isDisabled(), 'nothing to study yet')
+  await button('Remove').click()
+
+  await box.fill('My own words.')
+  await add('Calculus chapter 4 – techniques of integration, revised.pdf', makePdf([line(1), [], line(3), line(4)]))
+  await page.getByText('Left out page 2').waitFor()
+  assert.match(await box.inputValue(), /^My own words\.\n\nPage 1 explains one idea in ordinary words\.\s+Then y = x\^2\n\nPage 3[^]*Page 4/)
+  await shot('pdf')
+  await page.getByLabel('First page').fill('3')
+  await page.getByLabel('Last page').fill('3')
+  await page.getByLabel('Last page').press('Enter')
+  await page.getByText('Left out page 2').waitFor({ state: 'hidden' })
+  assert.equal(await box.inputValue(), 'My own words.\n\nPage 3 explains one idea in ordinary words.\nThen y = x^2')
+  await button('Remove').click()
+  assert.equal(await box.inputValue(), 'My own words.')
+
+  // Dropped on the page, and too long to use whole.
+  await box.fill('')
+  const book = await page.evaluateHandle((base64) => {
+    const data = new DataTransfer()
+    data.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], 'textbook.pdf', { type: 'application/pdf' }))
+    return data
+  }, makePdf(Array.from({ length: 60 }, (_, i) => long(i + 1))).toString('base64'))
+  await page.locator('form').dispatchEvent('dragover', { dataTransfer: book })
+  await page.locator('form').dispatchEvent('drop', { dataTransfer: book })
+  await page.getByText('are as much as fits').waitFor()
+  const last = Number(await page.getByLabel('Last page').inputValue())
+  assert.ok(last > 1 && last < 40 && (await box.inputValue()).length <= 30_000, `stopped at page ${last}`)
+  assert.ok(page.workers().length > 0, 'the PDF is read outside the window’s own thread')
+  await shot('pdf-long')
+  await button('Remove').click()
+
+  await box.fill(NOTES)
   assert.ok(!readFileSync(join(data, 'account'), 'latin1').includes('student@example.com'), 'the saved login is encrypted')
   await shot('home')
   await button('Start studying').click()

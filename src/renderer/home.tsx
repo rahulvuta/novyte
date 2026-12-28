@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, type DragEvent } from 'react'
 import type { Home as HomeData } from '../main/bridge.ts'
 import type { Problem } from './main.tsx'
 import { Marked, Maths } from './maths.tsx'
 import { Notice } from './notice.tsx'
+import { PdfBar, usePdf } from './pdf.tsx'
 
 export function Welcome({ busy, problem, signIn }: { busy: boolean; problem?: Problem; signIn: () => void }) {
   return (
@@ -45,9 +46,22 @@ export function Home(props: {
   const { home, busy } = props
   const [notes, setNotes] = useState('')
   const [minutes, setMinutes] = useState(25)
+  const pdf = usePdf(notes, setNotes)
+  const [over, setOver] = useState(false)
+  const carriesFile = (event: DragEvent) => !busy && event.dataTransfer.types.includes('Files')
   return (
     <main className="home">
       <form
+        className={over ? 'over' : undefined}
+        onDragOver={(event) => carriesFile(event) && (event.preventDefault(), setOver(true))}
+        onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setOver(false)}
+        onDrop={(event) => {
+          if (!carriesFile(event)) return
+          event.preventDefault()
+          setOver(false)
+          const [file] = event.dataTransfer.files
+          if (file) void pdf.add(file)
+        }}
         onSubmit={(event) => {
           event.preventDefault()
           props.create(notes, minutes)
@@ -56,7 +70,8 @@ export function Home(props: {
         <h1>
           <label htmlFor="notes">What are you studying?</label>
         </h1>
-        <textarea id="notes" className="sheet" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Paste your notes or a section of your textbook." disabled={busy} autoFocus />
+        <textarea id="notes" className="sheet" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Paste your notes or a section of your textbook, or drop a PDF here." disabled={busy} autoFocus />
+        <PdfBar pdf={pdf} busy={busy} />
         <div className="row">
           <fieldset className="times" disabled={busy}>
             <legend>Time you have</legend>
@@ -67,7 +82,7 @@ export function Home(props: {
               </label>
             ))}
           </fieldset>
-          <button className="primary" disabled={busy || !notes.trim()}>
+          <button className="primary" disabled={busy || pdf.reading || !notes.trim()}>
             {busy ? 'Reading your notes…' : 'Start studying'}
           </button>
         </div>

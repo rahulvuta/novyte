@@ -204,9 +204,18 @@ details p { font-family: var(--tutor); color: var(--soft); }
 .welcome figure .sheet { font-size: clamp(1.5rem, 2.6vw, 2.1rem); line-height: 1.4; padding: 2rem; width: auto; margin-left: clamp(0rem, 4vw, 3.5rem); border: 0; }
 
 .home { grid-template-columns: minmax(0, 1fr) minmax(13rem, 18rem); align-items: stretch; }
-.home form { display: grid; grid-template-rows: auto 1fr auto auto; gap: 1.25rem; }
+.home form { display: grid; grid-template-rows: auto 1fr auto auto auto; gap: 1.25rem; }
 .home h1 { font-size: clamp(1.9rem, 3.4vw, 2.7rem); letter-spacing: -0.02em; line-height: 1.2; }
 .home textarea.sheet { min-height: 14rem; max-height: none; resize: none; field-sizing: fixed; height: 100%; padding: 1.4rem 1.5rem; }
+.over .sheet { border-color: var(--spruce); box-shadow: inset 0 0 0 1.5px var(--spruce); }
+.pdf { min-width: 0; margin-top: -0.75rem; color: var(--soft); font-size: 0.95rem; }
+.pdf > .link { margin-left: -0.25rem; }
+.pdf > p { display: flex; align-items: baseline; gap: 0 1.1rem; min-height: 2.75rem; }
+.pdf b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink); }
+.pdf span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pdf input { box-sizing: content-box; width: auto; field-sizing: content; min-width: 1.6rem; padding: 0.7rem 0.4rem 0.3rem; border: 0; border-bottom: 1.5px solid var(--soft); background: none; font: 600 1rem/1.2 var(--theirs); color: var(--ink); text-align: center; }
+.pdf[aria-busy='true'] > p { opacity: 0.6; }
+.pdf .wrong { color: var(--ink); }
 .row { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; }
 .times { display: flex; flex-wrap: wrap; gap: 0.25rem 1.1rem; }
 .times legend { font-weight: 600; margin-bottom: 0.2rem; padding: 0; }
@@ -233,7 +242,9 @@ details p { font-family: var(--tutor); color: var(--soft); }
   .between .feedback { border: 0; padding: 0; }
   .between .feedback h2 { font-size: 1.7rem; }
   .welcome figure .sheet { padding: 1.4rem; }
-  .home form { grid-template-rows: auto 16rem auto auto; }
+  .home form { grid-template-rows: auto 16rem auto auto auto; }
+  .pdf > p { flex-wrap: wrap; }
+  .pdf b { flex: 0 1 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }

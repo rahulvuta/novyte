@@ -4,6 +4,7 @@ import { toLatex } from '../core/answers.ts'
 import { decide, REASONS, timeLeft, type Decision } from '../core/decide.ts'
 import { pickMethod } from '../core/methods.ts'
 import { needsFollowUp, readConcept, type ConceptState, type Event, type Question, type Reasoning } from '../core/evidence.ts'
+import { MAX_NOTES } from '../core/pdf-text.ts'
 import { summarize } from '../core/summary.ts'
 import { AiError, type Ai } from './ai.ts'
 import type { NotesMistake, SavedCourse, SavedItem, Step, Store } from './store.ts'
@@ -41,7 +42,6 @@ export type Screen = {
 }
 
 const MIN_NOTES = 40
-const MAX_NOTES = 30_000
 const MAX_ANSWER = 4_000
 /** A longer silence than this means the app was closed or the computer slept. */
 const AWAY = 2 * 60_000
