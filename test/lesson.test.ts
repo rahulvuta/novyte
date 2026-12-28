@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, test } from 'node:test'
-import { readEvidence } from '../src/main/evidence.ts'
+import { readEvidence, readHome } from '../src/main/evidence.ts'
 import { AiError, type Ai } from '../src/main/ai.ts'
 import { createLesson, type Screen } from '../src/main/lesson.ts'
 import { openStore, type Store } from '../src/main/store.ts'
@@ -386,4 +387,58 @@ test('what helped in one course is used in the next', async () => {
   const other = readEvidence(store, (await begin()).courseId)
   assert.deepEqual([other.subject, other.methods[0].tries], ['psychology', 0], 'other subjects are not shown as this one')
   assert.deepEqual(store.subjects(), ['psychology', 'calculus'])
+})
+
+test('a review sets unfinished work aside and brings it back, typing and all', async () => {
+  const idea = { goal: 'g', needs: [], picture: 'none', quote: 'Integration by parts reverses the product rule.' }
+  says.map_notes = () => ({ title: 'Parts', subject: 'calculus', concepts: [{ ...idea, id: 'c1', name: 'One', importance: 5 }, { ...idea, id: 'c2', name: 'Two', importance: 1 }] })
+  let s = await begin()
+  const id = s.courseId
+  while (s.step?.concept !== 'Two') s = s.step ? await answer(s) : await lesson.next(id)
+  assert.equal(s.path[0].status, 'verified')
+  lesson.draft(id, s.step.id, { answer: 'half an ans', why: 'because' })
+
+  clock += 25 * 60 * MIN
+  s = await lesson.review(id)
+  assert.equal(s.step, undefined)
+  s = await lesson.next(id)
+  assert.deepEqual([is(s, 'question').purpose, s.step?.concept], ['recall', 'One'])
+  asked = []
+  await lesson.getAhead(id)
+  assert.deepEqual(asked, [], 'nothing is written for a miss that may never come')
+  assert.equal((await lesson.review(id)).step?.id, s.step?.id, 'pressing it again changes nothing')
+  store.close()
+  open()
+
+  s = await answer(await lesson.start(id, 35))
+  s = s.step ? s : await lesson.next(id)
+  assert.equal(is(s, 'finish').reason, 'That’s everything that was due.')
+  assert.equal(s.path[0].status, 'retained')
+  s = await lesson.start(id, 35)
+  assert.deepEqual([is(s, 'question').draft, s.step?.concept, s.minutesLeft], [{ answer: 'half an ans', why: 'because' }, 'Two', 35])
+  assert.equal(store.paused(id), undefined)
+})
+
+test('a file from before reviews still opens', () => {
+  store.close()
+  const db = new DatabaseSync(join(dir, 'test.db'))
+  db.exec('ALTER TABLE courses DROP COLUMN paused')
+  db.close()
+  open()
+  const id = store.addCourse({ title: 'T', notes: 'n', concepts: [] }, 0)
+  assert.equal(store.paused(id), undefined)
+})
+
+test('home shows what is due, longest waiting first', async () => {
+  const learn = async (title: string) => {
+    says.map_notes = () => ({ title, subject: 'calculus', concepts: [{ id: 'c1', name: `${title} idea`, goal: 'g', importance: 5, needs: [], picture: 'none', quote: 'Integration by parts reverses the product rule.' }] })
+    await answer(await lesson.next((await answer(await begin())).courseId))
+    clock += MIN
+  }
+  await learn('First')
+  await learn('Second')
+  assert.equal(readHome(store, clock).due, undefined, 'too soon')
+  assert.deepEqual(readHome(store, clock).courses.map((c) => [c.title, c.shown, c.ideas]), [['Second', 1, 1], ['First', 1, 1]])
+  const { due } = readHome(store, clock + 25 * 60 * MIN)
+  assert.deepEqual([due?.title, due?.ideas, due?.more], ['First', ['First idea'], 1])
 })

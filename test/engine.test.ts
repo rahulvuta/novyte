@@ -259,3 +259,37 @@ test('results of teaching count only the first answer that settles it', () => {
     { method: 'explanation', tries: 0, passed: 0 },
   ])
 })
+
+test('a review asks only what is due, repairs what was forgotten, and starts nothing new', () => {
+  const c: Course = { concepts: [concept('a'), concept('b'), concept('new', { importance: 5 })] }
+  const learned = [...history({}, transfer), ...history({ conceptId: 'b' }, { ...transfer, conceptId: 'b' }).slice(1)]
+  const at = 5 * DAY
+  const log: Event[] = [...learned, { type: 'sessionStarted', at, minutes: 15, review: true }]
+  const answered = (conceptId: string, itemId: string, more: Partial<Answered> = {}): Event => ({ ...(learned[1] as Answered), conceptId, itemId, question: 'recall', at: at + log.length, ...more })
+  const step = () => {
+    const d = next(log, c)
+    return [d.reason, d.conceptId]
+  }
+  assert.deepEqual(step(), ['reviewDue', 'a'])
+  log.push(answered('a', 'r1', wrong))
+  assert.deepEqual(step(), ['notYet', 'a'])
+  log.push({ type: 'taught', at: at + 5, conceptId: 'a', method: 'workedExample', situation: 'newIdea' }, answered('a', 'r2'))
+  assert.deepEqual(step(), ['tryNewSetting', 'a'])
+  log.push(answered('a', 'r3', { question: 'transfer' }))
+  assert.deepEqual(step(), ['reviewDue', 'b'])
+  log.push(answered('b', 'r4'))
+  assert.deepEqual(step(), ['reviewed', undefined], '"new" is left for a normal session')
+  assert.equal(next([...log, { type: 'sessionStarted', at: at + 100, minutes: 35 }], c).conceptId, 'new')
+})
+
+test('a review returns to a forgotten idea after a detour through an earlier one', () => {
+  const c: Course = { concepts: [concept('basics'), concept('a', { needs: ['basics'] })] }
+  const at = 5 * DAY
+  const old = history({}, transfer)
+  const miss = (i: number): Event => ({ ...(old[1] as Answered), ...wrong, itemId: `m${i}`, question: 'recall', at: at + i })
+  const basics = (i: number, question: Answered['question']): Event => ({ ...(old[1] as Answered), conceptId: 'basics', itemId: `b${i}`, question, at: at + 10 + i })
+  const log: Event[] = [...old, { type: 'sessionStarted', at, minutes: 15, review: true }, miss(1), miss(2), miss(3)]
+  assert.deepEqual([next(log, c).reason, next(log, c).conceptId], ['prerequisite', 'basics'])
+  log.push(basics(1, 'probe'), basics(2, 'transfer'))
+  assert.equal(next(log, c).conceptId, 'a')
+})

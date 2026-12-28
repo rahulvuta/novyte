@@ -58,7 +58,7 @@ function App() {
   }
 
   /** Shows a result as soon as it exists, then fetches the next step if it still has to be written. */
-  async function study(name: 'create' | 'start' | 'next' | 'act', ...args: Args<typeof name>) {
+  async function study(name: 'create' | 'start' | 'review' | 'next' | 'act', ...args: Args<typeof name>) {
     let reply = await call(name, ...args)
     while (reply?.ok) {
       const { value } = reply
@@ -94,11 +94,12 @@ function App() {
   return (
     <Home
       home={home}
-      busy={busy === 'create' || busy === 'start' || busy === 'next'}
+      busy={busy === 'create' || busy === 'start' || busy === 'review' || busy === 'next'}
       problem={problem}
       create={(notes, minutes) => study('create', notes, minutes)}
       open={(courseId) => study('start', courseId, 35)}
       signIn={() => goHome('signIn')}
+      review={(courseId) => study('review', courseId)}
       evidence={showEvidence}
       signOut={() => goHome('signOut')}
       erase={() => goHome('erase')}

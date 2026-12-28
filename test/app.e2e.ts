@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
@@ -320,6 +321,28 @@ test('sign in, start, get killed mid-question, come back, and finish', { timeout
   await button('1 of 1 idea shown').click()
   await button('Home').click()
   await button('1 of 1 idea shown').waitFor()
+  // The next day, as far as the saved history can tell.
+  assert.equal(await page.locator('.due').count(), 0)
+  await app.close()
+  const db = new DatabaseSync(join(data, 'novyte.db'))
+  db.exec("UPDATE events SET data = json_set(data, '$.at', json_extract(data, '$.at') - 90000000); UPDATE courses SET seen_at = seen_at - 90000000")
+  db.close()
+  await launch()
+  await page.getByRole('heading', { name: 'Do you still know this?' }).waitFor()
+  await canDrag('.home')
+  assert.ok(await button('Start studying').evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight), 'the main button stays in sight')
+  await shot('due')
+  await button('Quick check').click()
+  await page.getByText('Do you still remember this?').waitFor()
+  await answer().fill('x sin x + cos x + C')
+  await why().fill('x gets simpler')
+  await button('Check my answer').click()
+  await page.getByText('That’s everything that was due.').waitFor()
+  await shot('reviewed')
+  await button('Done').click()
+  await button('1 of 1 idea shown').waitFor()
+  assert.equal(await page.locator('.due').count(), 0, 'nothing left to check')
+
   await button('Settings').click()
   await page.getByLabel('Larger').check()
   await page.waitForFunction(() => Math.abs(outerWidth / innerWidth - 1.3) < 0.02)

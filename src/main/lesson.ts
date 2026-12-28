@@ -46,6 +46,7 @@ const MIN_NOTES = 40
 const MAX_ANSWER = 4_000
 /** A longer silence than this means the app was closed or the computer slept. */
 const AWAY = 2 * 60_000
+const REVIEW_MINUTES = 15
 
 export function createLesson({ store, ai, model, now = Date.now }: { store: Store; ai: Ai; model: () => Promise<string>; now?: () => number }) {
   const queues = new Map<string, Promise<unknown>>()
@@ -76,6 +77,26 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
       if (!store.events(courseId).length || step?.kind === 'finish') {
         store.together(() => {
           store.addEvent(courseId, { type: 'sessionStarted', at: now(), minutes })
+          store.setStep(courseId, store.paused(courseId))
+          store.pause(courseId, undefined)
+          store.see(courseId, now())
+        })
+      }
+      return show(courseId)
+    })
+  }
+
+  /** Asks only about ideas that are due. Unfinished work is set aside, and start() brings it back. */
+  function review(courseId: string): Promise<Screen> {
+    return inTurn(courseId, async () => {
+      touch(courseId)
+      const step = store.step(courseId)
+      const session = store.events(courseId).findLast((e) => e.type === 'sessionStarted')
+      const underway = session?.type === 'sessionStarted' && session.review && step?.kind !== 'finish'
+      if (!underway) {
+        store.together(() => {
+          if (step && step.kind !== 'finish') store.pause(courseId, step)
+          store.addEvent(courseId, { type: 'sessionStarted', at: now(), minutes: REVIEW_MINUTES, review: true })
           store.setStep(courseId, undefined)
           store.see(courseId, now())
         })
@@ -285,7 +306,10 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
     const step = store.step(courseId)
     if (step?.kind !== 'lesson' && step?.kind !== 'question') return
     const conceptId = step.conceptId!
-    const missing = (['check', 'transfer', ...(step.kind === 'lesson' ? ['recall' as const] : [])] as const).filter(
+    // Most recalls go well, and then this idea needs nothing more. Writing for a miss would waste the student's plan.
+    const recalling = step.kind === 'question' && store.item(step.itemId).question === 'recall'
+    const likely: Question[] = recalling ? [] : step.kind === 'lesson' ? ['check', 'transfer', 'recall'] : ['check', 'transfer']
+    const missing = likely.filter(
       (question) => !store.unused(conceptId, question) && !writing.has(`${conceptId} ${question}`),
     )
     const jobs = missing.length ? [write(courseId, conceptId, missing)] : []
@@ -360,5 +384,5 @@ export function createLesson({ store, ai, model, now = Date.now }: { store: Stor
     }
   }
 
-  return { create, start, next, act, draft, touch, getAhead }
+  return { create, start, review, next, act, draft, touch, getAhead }
 }

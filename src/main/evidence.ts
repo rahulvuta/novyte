@@ -1,6 +1,7 @@
 // What the evidence page shows: the engine's own reading of the saved history, next to the words it was based on.
 import { needsFollowUp, readConcept, type ConceptState, type Question, type Reasoning, type Situation, type Taught } from '../core/evidence.ts'
 import { methodClaim, outcomes, tally, type Outcome } from '../core/methods.ts'
+import type { Home } from './bridge.ts'
 import type { Store } from './store.ts'
 
 export type Shown = {
@@ -73,5 +74,21 @@ export function readEvidence(store: Store, courseId: string): Evidence {
       const claim = methodClaim(results, subject, situation)
       return claim ? [{ ...claim, situation }] : []
     }),
+  }
+}
+
+/** How each course stands, and which ideas are due to be checked again. */
+export function readHome(store: Store, now: number): Pick<Home, 'courses' | 'due'> {
+  const all = store.courses().map(({ id, title }) => {
+    const events = store.events(id)
+    const ideas = store.course(id).concepts.map((c) => ({ name: c.name, dueAt: readConcept(events, c.id).dueAt }))
+    const due = ideas.filter((i) => i.dueAt !== undefined && i.dueAt <= now).sort((a, b) => a.dueAt! - b.dueAt!)
+    // Only an idea the student has shown has a day to be checked again.
+    return { id, title, ideas: ideas.length, shown: ideas.filter((i) => i.dueAt !== undefined).length, due }
+  })
+  const [first, ...others] = all.filter((c) => c.due.length).sort((a, b) => a.due[0].dueAt! - b.due[0].dueAt!)
+  return {
+    courses: all.map(({ id, title, ideas, shown }) => ({ id, title, ideas, shown })),
+    due: first && { courseId: first.id, title: first.title, ideas: first.due.map((i) => i.name), more: others.length },
   }
 }

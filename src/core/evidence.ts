@@ -6,7 +6,13 @@ export type Situation = 'newIdea' | 'misconception' | 'slip'
 export type Reasoning = 'sound' | 'flawed' | 'unclear' | 'notAsked'
 export type Question = 'probe' | 'check' | 'transfer' | 'recall'
 
-export type SessionStarted = { type: 'sessionStarted'; at: number; minutes: number }
+export type SessionStarted = {
+  type: 'sessionStarted'
+  at: number
+  minutes: number
+  /** Only ideas that are due again, and nothing new. */
+  review?: boolean
+}
 export type Taught = { type: 'taught'; at: number; conceptId: string; method: Method | 'repair'; situation: Situation }
 export type Answered = {
   type: 'answered'

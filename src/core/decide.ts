@@ -13,6 +13,7 @@ export type Course = {
 export const REASONS = {
   timeUp: "That’s your time. Here’s what you showed today.",
   allDone: "You’ve shown you understand everything here.",
+  reviewed: 'That’s everything that was due.',
   closing: "Before you stop, let’s see what stuck.",
   unclearAnswer: 'I want to be sure I understood your thinking.',
   askedForAnotherWay: "Let’s come at it a different way.",
@@ -81,19 +82,21 @@ export function decide(course: Course, events: Event[], now: number): Decision {
     if (!done(current.id) || asked || (latest && needsFollowUp(latest))) return step(current)
   }
 
+  // A review only carries on with ideas it has already touched, such as one the student turned out to have forgotten.
+  const left = session.review ? open.filter((c) => today.some((e) => e.conceptId === c.id)) : open
   const due = course.concepts.filter((c) => !setAside(c.id) && (read(c.id).dueAt ?? Infinity) <= now)
   const reviewed = today.filter((e) => e.type === 'answered' && e.question === 'recall').length
   const reviewLimit = Math.floor((session.minutes * REVIEW_SHARE) / MINUTES_PER_REVIEW)
-  if (due.length && (reviewed < reviewLimit || !open.length)) {
+  if (due.length && (session.review || reviewed < reviewLimit || !open.length)) {
     due.sort((a, b) => read(a.id).dueAt! - read(b.id).dueAt!)
     return { move: 'ask', question: 'recall', hints: false, conceptId: due[0].id, reason: 'reviewDue', evidence: [] }
   }
 
-  if (!open.length) return { move: 'finish', reason: 'allDone', evidence: [] }
+  if (!left.length) return { move: 'finish', reason: session.review ? 'reviewed' : 'allDone', evidence: [] }
   const waiting = (c: Concept) => c.needs.some((id) => open.some((o) => o.id === id))
   const started = (c: Concept) => read(c.id).status === 'learning'
-  open.sort((a, b) => +waiting(a) - +waiting(b) || +started(b) - +started(a) || b.importance - a.importance)
-  return step(open[0])
+  left.sort((a, b) => +waiting(a) - +waiting(b) || +started(b) - +started(a) || b.importance - a.importance)
+  return step(left[0])
 
   function closing(): Decision {
     const taught = [...new Set(today.filter((e) => e.type === 'taught' && !setAside(e.conceptId)).map((e) => e.conceptId))]

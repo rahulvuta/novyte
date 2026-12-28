@@ -2,11 +2,10 @@ import { mkdirSync } from 'node:fs'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, session, shell } from 'electron'
-import { readConcept } from '../core/evidence.ts'
 import { createAi } from './ai.ts'
 import { createAuth, type Account, type AccountStore } from './auth.ts'
 import { answerMessage, type Handlers, type Home } from './bridge.ts'
-import { readEvidence } from './evidence.ts'
+import { readEvidence, readHome } from './evidence.ts'
 import { createLesson, type Screen } from './lesson.ts'
 import { openStore } from './store.ts'
 
@@ -63,15 +62,10 @@ function start() {
     void lesson.getAhead(screen.courseId)
     return screen
   }
-  const count = ({ id, title }: { id: string; title: string }) => {
-    const events = store.events(id)
-    const states = store.course(id).concepts.map((c) => readConcept(events, c.id).status)
-    return { id, title, ideas: states.length, shown: states.filter((s) => s === 'verified' || s === 'retained').length }
-  }
   const home = async (): Promise<Home> => {
     studying = undefined
     const account = await accounts.load()
-    return { signedIn: !!account?.refreshToken, email: account?.email ?? null, courses: store.courses().map(count) }
+    return { signedIn: !!account?.refreshToken, email: account?.email ?? null, ...readHome(store, Date.now()) }
   }
   const handlers: Handlers = {
     home,
@@ -107,6 +101,7 @@ function start() {
     },
     create: async (notes, minutes) => show(await lesson.create(notes, minutes)),
     start: async (courseId, minutes) => show(await lesson.start(courseId, minutes)),
+    review: async (courseId) => show(await lesson.review(courseId)),
     next: async (courseId) => show(await lesson.next(courseId)),
     act: async (courseId, stepId, action) => show(await lesson.act(courseId, stepId, action)),
     draft: async (courseId, stepId, draft) => lesson.draft(courseId, stepId, draft),

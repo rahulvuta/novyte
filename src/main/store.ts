@@ -44,6 +44,8 @@ export function openStore(path: string) {
     CREATE INDEX IF NOT EXISTS events_by_course ON events (course_id, n);
     CREATE INDEX IF NOT EXISTS items_by_concept ON items (concept_id);
   `)
+  // Added after the first version, so older files get it here.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('courses') WHERE name = 'paused'").get()) db.exec('ALTER TABLE courses ADD COLUMN paused TEXT')
   const text = (row: Record<string, unknown> | undefined, column: string) => row?.[column] as string
   const toItem = (row: Record<string, unknown>): SavedItem => ({ ...JSON.parse(text(row, 'data')), id: text(row, 'id'), conceptId: text(row, 'concept_id') })
 
@@ -84,7 +86,7 @@ export function openStore(path: string) {
 
     /** All of it, for the student to keep. The saved login is stored elsewhere and is never part of this. */
     everything() {
-      return this.courses().map(({ id }) => ({ ...this.course(id), step: this.step(id), events: this.events(id), questions: this.course(id).concepts.flatMap((c) => this.items(c.id)) }))
+      return this.courses().map(({ id }) => ({ ...this.course(id), step: this.step(id), paused: this.paused(id), events: this.events(id), questions: this.course(id).concepts.flatMap((c) => this.items(c.id)) }))
     },
     erase() {
       this.together(() => db.exec('DELETE FROM items; DELETE FROM events; DELETE FROM courses'))
@@ -100,6 +102,13 @@ export function openStore(path: string) {
       return saved ? JSON.parse(saved) : undefined
     },
     setStep: (id: string, step: Step | undefined) => void db.prepare('UPDATE courses SET step = ? WHERE id = ?').run(step ? JSON.stringify(step) : null, id),
+
+    /** The step a review interrupted, waiting to come back. */
+    paused(id: string): Step | undefined {
+      const saved = text(db.prepare('SELECT paused FROM courses WHERE id = ?').get(id), 'paused')
+      return saved ? JSON.parse(saved) : undefined
+    },
+    pause: (id: string, step: Step | undefined) => void db.prepare('UPDATE courses SET paused = ? WHERE id = ?').run(step ? JSON.stringify(step) : null, id),
 
     events: (id: string): Event[] => db.prepare('SELECT data FROM events WHERE course_id = ? ORDER BY n').all(id).map((row) => JSON.parse(text(row, 'data'))),
     addEvent: (id: string, event: Event) => void db.prepare('INSERT INTO events (course_id, data) VALUES (?, ?)').run(id, JSON.stringify(event)),

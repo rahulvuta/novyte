@@ -43,6 +43,7 @@ export function Home(props: {
   problem?: Problem
   create: (notes: string, minutes: number) => void
   open: (courseId: string) => void
+  review: (courseId: string) => void
   evidence: (courseId: string) => void
   signIn: () => void
   signOut: () => void
@@ -56,6 +57,21 @@ export function Home(props: {
   const carriesFile = (event: DragEvent) => !busy && event.dataTransfer.types.includes('Files')
   return (
     <main className="home">
+      {home.due && (
+        <section className="due" aria-labelledby="due">
+          <h2 id="due">Do you still know {home.due.ideas.length === 1 ? 'this' : 'these'}?</h2>
+          <ul>
+            {home.due.ideas.map((idea) => (
+              <li key={idea}>{idea}</li>
+            ))}
+          </ul>
+          <p>From {home.due.title}</p>
+          <button type="button" onClick={() => props.review(home.due!.courseId)} disabled={busy}>
+            Quick check
+          </button>
+          {home.due.more > 0 && <p>{home.due.more === 1 ? 'One more course is' : `${home.due.more} more courses are`} waiting after this.</p>}
+        </section>
+      )}
       <form
         className={over ? 'over' : undefined}
         onDragOver={(event) => carriesFile(event) && (event.preventDefault(), setOver(true))}

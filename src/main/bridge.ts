@@ -18,6 +18,7 @@ export const messages = {
   evidence: z.tuple([id]),
   create: z.tuple([text, minutes]),
   start: z.tuple([id, minutes]),
+  review: z.tuple([id]),
   next: z.tuple([id]),
   act: z.tuple([
     id,
@@ -35,8 +36,10 @@ export const messages = {
   draft: z.tuple([id, id, z.object({ answer: text, why: text })]),
 }
 
-export type Home = { email: string | null; signedIn: boolean; courses: { id: string; title: string; ideas: number; shown: number }[]; /** Signed out here, but OpenAI didn't confirm it. */ unconfirmed?: boolean }
-type Replies = { home: Home; signIn: Home; signOut: Home; usage: void; /** False when the student changed their mind. */ save: boolean; erase: Home; zoom: void; evidence: Evidence; create: Screen; start: Screen; next: Screen; act: Screen; draft: void }
+/** The course whose ideas have waited longest to be checked again, and how many more courses are waiting. */
+export type Due = { courseId: string; title: string; ideas: string[]; more: number }
+export type Home = { due?: Due; email: string | null; signedIn: boolean; courses: { id: string; title: string; ideas: number; shown: number }[]; /** Signed out here, but OpenAI didn't confirm it. */ unconfirmed?: boolean }
+type Replies = { home: Home; signIn: Home; signOut: Home; usage: void; /** False when the student changed their mind. */ save: boolean; erase: Home; zoom: void; evidence: Evidence; create: Screen; start: Screen; review: Screen; next: Screen; act: Screen; draft: void }
 export type Name = keyof typeof messages
 export type Args<N extends Name> = z.infer<(typeof messages)[N]>
 export type Handlers = { [N in Name]: (...args: Args<N>) => Promise<Replies[N]> }
