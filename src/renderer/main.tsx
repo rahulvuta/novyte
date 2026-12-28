@@ -23,7 +23,8 @@ export type Problem = { kind: string; message: string }
 /** Moves shared parts between screens instead of cutting, unless the student wants less motion. */
 function swap(update: () => void) {
   if (document.documentElement.hasAttribute('data-still')) update()
-  else document.startViewTransition(() => flushSync(update))
+  // Moving on before a transition ends skips it, which is fine: the screen has already changed.
+  else document.startViewTransition(() => flushSync(update)).ready.catch(() => {})
 }
 
 function App() {

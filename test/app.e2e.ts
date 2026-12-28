@@ -103,6 +103,16 @@ async function launch() {
   page.on('pageerror', (error) => problems.push(String(error)))
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()))
 }
+/** The top edge moves the window, and nothing to press may sit under it. */
+async function canDrag(screen: string) {
+  const [region, covered] = await page.evaluate((selector) => {
+    const top = getComputedStyle(document.querySelector(selector)!, '::before')
+    const bottom = parseFloat(top.height)
+    const under = [...document.querySelectorAll('button, input, textarea, a')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().top < bottom)
+    return [top.getPropertyValue('-webkit-app-region'), under.length] as const
+  }, screen)
+  assert.deepEqual([region, covered], ['drag', 0])
+}
 const button = (name: string) => page.getByRole('button', { name })
 let shots = 0
 async function shot(name: string, settle = 900) {
@@ -131,6 +141,7 @@ after(async () => {
 test('sign in, start, get killed mid-question, come back, and finish', { timeout: 120_000 }, async () => {
   await launch()
   await button('Continue with ChatGPT').waitFor()
+  await canDrag('.welcome')
   await shot('welcome')
 
   // Stands in for the browser: approves straight away.
@@ -289,11 +300,26 @@ test('sign in, start, get killed mid-question, come back, and finish', { timeout
   await shot('evidence', 1500)
   await button('What helps you learn').click()
   await page.getByText('It’s too early to say.').waitFor()
+  await page.getByText('Counts every calculus course').waitFor()
   await shot('methods')
   await button('Home').click()
 
   await button('1 of 1 idea shown').waitFor()
+  await canDrag('.home')
   await shot('home-again')
+  // A student can move on before a transition ends. Skipping it must not be an error.
+  await page.evaluate(() => {
+    const start = document.startViewTransition.bind(document)
+    document.startViewTransition = (update) => {
+      const skipped = start(update)
+      start(() => {}).ready.catch(() => {})
+      document.startViewTransition = start
+      return skipped
+    }
+  })
+  await button('1 of 1 idea shown').click()
+  await button('Home').click()
+  await button('1 of 1 idea shown').waitFor()
   await button('Settings').click()
   await page.getByLabel('Larger').check()
   await page.waitForFunction(() => Math.abs(outerWidth / innerWidth - 1.3) < 0.02)
